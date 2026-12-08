@@ -1,6 +1,6 @@
 # MindTwin AI 🧠🌿
-### Multilingual AI Wellness Assistant and Intelligent Monitoring Application
-*Adaptive Digital Twin-Based Personalized Mental Healthcare Platform • Mobile Application Module*
+### Wearable-Integrated Digital Twin-Based Personalised Mental Healthcare and Wellness Monitoring Platform
+*Mobile Application Module: Multilingual AI Wellness Assistant and Intelligent Monitoring Application*
 
 ---
 

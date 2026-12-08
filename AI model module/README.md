@@ -1,8 +1,8 @@
 # MindTwin AI — AI Model Module
 
-*Part of MindTwin AI: **Multilingual AI Wellness Assistant and Intelligent Monitoring Application***
+*Part of MindTwin AI — **Wearable-Integrated Digital Twin-Based Personalised Mental Healthcare and Wellness Monitoring Platform***
 
-This module is reserved for the **MindTwin AI Emotion Analysis Model & FastAPI Inference Backend**.
+This module represents the **AI-Powered Personalized Mental Wellness Digital Twin and Predictive Analytics** backend, including XLM-RoBERTa emotion analysis and FastAPI inference services.
 
 ## Scope & Architecture
 - **Emotion Analysis Model (`XLM-RoBERTa`)**: Multilingual transformer-based NLP model fine-tuned for empathetic emotion and stress-signal understanding across English, Tamil, and Tanglish user inputs.

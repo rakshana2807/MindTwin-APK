@@ -1,8 +1,8 @@
 # MindTwin AI — Hardware Module
 
-*Part of MindTwin AI: **Multilingual AI Wellness Assistant and Intelligent Monitoring Application***
+*Part of MindTwin AI — **Wearable-Integrated Digital Twin-Based Personalised Mental Healthcare and Wellness Monitoring Platform***
 
-This module is reserved for the **MindTwin AI ESP32 Wearable Hardware** subsystem.
+This module represents the **Wearable-Based Physiological and Activity Monitoring System** for optional ESP32 hardware telemetry.
 
 ## Scope & Components
 - **Microcontroller**: ESP32 wearable wristband firmware and sensor sampling pipeline
