@@ -2,45 +2,48 @@
 
 ## Problem Statement
 
-Mental health concerns such as prolonged stress, burnout, emotional fatigue, and anxiety often build gradually before individuals notice recurring behavioral or emotional patterns. Many people, especially students and young adults, rely on brief, episodic clinical check-ins or retrospective self-reflection that fail to capture everyday mood fluctuations between appointments. At the same time, wearable-only health monitors become ineffective whenever users do not own dedicated sensor hardware or choose not to wear a device continuously, while single-language wellness tools often miss culturally relatable support for regional speakers. People need a stigma-free, daily usable, hardware-independent mental wellness companion that tracks wellbeing trends consistently and seamlessly integrates optional wearable telemetry when available.
+Tracking personal mental wellbeing consistently between clinical visits is difficult, as stress, anxiety, and mood changes often go unnoticed until they escalate. Many people also lack access to culturally familiar support in their preferred language or cannot rely continuously on dedicated wearable hardware. MindTwin AI addresses this gap by offering an accessible, daily-usable mental wellness application that works standalone on mobile devices while supporting optional wearable integration.
 
 ## Description
 
-**MindTwin AI** (*Wearable-Integrated Digital Twin-Based Personalised Mental Healthcare and Wellness Monitoring Platform*) is a personalised mental healthcare and wellness monitoring platform organized into three focused repository modules: **Software module - mobile app**, **AI model module**, and **Hardware module**.
+MindTwin AI is a personalised mental healthcare and wellness monitoring platform built around a hardware-independent Flutter mobile application (`Software module - mobile app/`) with supporting AI modeling (`AI model module/`) and optional wearable hardware (`Hardware module/`):
 
-Most of the platform's experience lives in the cross-platform mobile application inside `Software module - mobile app/`, which is designed to operate independently as a complete standalone software application. Every core feature—including the Personalised Digital Twin, **Mindy** multilingual AI wellness assistant, daily mood and stress tracking, advanced wellness insights, interactive cognitive games and guided activities, reflective journaling, video check-ins, and the 3D Digital Garden—works without an ESP32 wearable or any external hardware. Wearable sensors in `Hardware module/` are strictly optional and provide supplementary physiological and activity monitoring over Bluetooth Low Energy (BLE) when paired, so the software never depends on hardware availability.
-
-At the core of the app is the **Personalised Digital Twin**, an adaptive user-centered representation that models mood history, consistency, resilience balance, recovery state, emotional trends, and optional autonomic telemetry patterns over time to surface tailored wellness summaries and predictive trend insights where implemented. Paired with **Mindy**—a multilingual AI wellness assistant communicating in English, Tamil, and Tanglish with safety-first crisis helpline guardrails—MindTwin AI guides users toward mindful self-awareness rather than clinical diagnosis or medication advice.
-
-MindTwin AI also features an interactive **3D Digital Garden** that visually reflects the user's wellbeing journey alongside customizable plants, weather themes, and garden decorations. When recorded wellbeing patterns indicate a difficult or low period, flowers in the garden gradually lose their bloom, droop, and appear wilted; as recorded wellbeing improves, flowers gradually recover and bloom again. These garden changes offer a gentle, supportive visual representation of personal progress over time rather than a medical diagnosis or definitive measurement of mental health.
+- **Digital Twin**: Reflects the user's mood, check-in consistency, resilience, and wellbeing patterns over time.
+- **AI Assistant**: Provides multilingual empathetic wellness support in English, Tamil, and Tanglish.
+- **Mood Tracking**: Records daily mood and stress check-ins with tags and notes.
+- **Digital Garden**: Visually reflects wellbeing patterns over time—flowers may gradually droop and wilt during difficult periods and recover and bloom again as wellbeing improves. This is a supportive visual representation, not a medical diagnosis.
+- **Wellness Activities**: Provides interactive cognitive games, guided meditation, and reflective journaling.
+- **Hardware Independence**: Core mobile app features work without an ESP32 or external wearable; wearable sensor integration is optional.
 
 ## Key Features
 
-- **Personalised Digital Twin**: Longitudinal wellbeing profile tracking resilience, recovery balance, check-in consistency, emotional trends, and optional physiological telemetry.
-- **Multilingual AI Wellness Assistant (Mindy)**: Empathetic conversational text and voice support across English, Tamil, and Tanglish with crisis signal detection and 24/7 helpline resources.
-- **Daily Mood and Stress Check-ins**: Fast check-ins supporting mood selection, intensity ratings, emotion tags, reflective notes, and chronological history views.
-- **Advanced Wellness Insights**: Daily, weekly, and monthly mood distribution, stress progression charts, activity breakdowns, personalized tips, and exportable wellness summaries.
-- **Interactive 3D Digital Garden**: Editable 3D sanctuary whose plants droop/wilt during low wellbeing periods and gradually recover and bloom again as wellbeing improves.
-- **Interactive Activities and Cognitive Games**: Fourteen curated wellness experiences spanning eleven interactive games, combined Focus & Meditation, Reflective Journaling, and Constructive Reframing.
-- **Consented Video Check-ins**: Private self-reflection video check-ins with explicit consent, local offline queueing, and user-isolated Firebase Cloud Storage when configured.
-- **Optional Wearable Integration**: Non-mandatory ESP32 BLE telemetry streaming for heart rate, estimated SpO2, electrodermal activity, skin temperature, and activity state, plus a built-in demo stream.
+- Personalised Digital Twin reflecting mood history, wellbeing score, and resilience trends.
+- Multilingual AI wellness assistant (Mindy) supporting English, Tamil, and Tanglish with safety-first crisis helpline resources.
+- Daily mood and stress check-ins with intensity ratings, tags, and filterable history.
+- Wellness insights and reports with daily, weekly, and monthly trend visualizations.
+- Interactive 3D Digital Garden with customizable plants and decorations responding visually to wellbeing trends.
+- Fourteen interactive activities spanning cognitive games, Focus & Meditation, Reflective Journaling, and Constructive Reframe.
+- Consented private video check-ins with local queueing and cloud storage when configured.
+- Optional ESP32 BLE wearable integration for physiological and activity telemetry with a built-in demo mode.
 
 ## Technologies Used
 
-- **Core Mobile Application (Software Module)**: Flutter, Dart, Material Design 3, Riverpod (`flutter_riverpod`), GoRouter (`go_router`), `fl_chart`, `webview_flutter` (Three.js 3D rendering for Digital Twin and Digital Garden), `speech_to_text`, `flutter_tts`, `flutter_secure_storage`, `shared_preferences`.
-- **Cloud Services & Storage**: Firebase Authentication, Cloud Firestore (per-user security rules), Firebase Cloud Storage (private video check-in storage where configured).
-- **AI & Backend Services (AI Model Module)**: Python, FastAPI REST backend, Google Gemini API integration, and XLM-RoBERTa multilingual emotion analysis model integration.
-- **Optional Wearable Hardware (Hardware Module)**: ESP32 microcontroller and Bluetooth Low Energy (`flutter_blue_plus`) with MAX30102, GSR, MPU6050, and skin temperature sensor protocol support.
+- **Flutter and Dart** – Cross-platform mobile application and interactive 3D WebView UI.
+- **Python and FastAPI** – Backend services and AI model integration APIs.
+- **Firebase** – Authentication, Cloud Firestore database, and Cloud Storage.
+- **Gemini API** – AI wellness assistant integration with built-in offline dialogue fallback.
+- **XLM-RoBERTa** – Multilingual emotion analysis model architecture.
+- **ESP32 and BLE** – Optional wearable physiological and activity sensor integration.
 
 ## Tools Used
 
-- **Android Studio**: Android development, SDK tooling, and emulator testing.
-- **Visual Studio Code**: Source code editing across Dart, Flutter, and backend specs.
-- **Antigravity**: AI-assisted coding, testing, and debugging.
-- **Git and GitHub**: Version control and repository hosting.
-- **Figma**: UI/UX design and screen layout planning.
-- **Google Colab**: AI model experimentation and XLM-RoBERTa training.
-- **Firebase Console**: Authentication, Firestore security rules, and Storage configuration.
+- Android Studio
+- Visual Studio Code
+- Antigravity
+- Git and GitHub
+- Figma
+- Google Colab
+- Firebase Console
 
 ## Team Members
 
