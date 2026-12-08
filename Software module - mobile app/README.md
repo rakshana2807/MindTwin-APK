@@ -1,7 +1,6 @@
 # MindTwin AI 🧠🌿
-### Adaptive Digital Twin-Based Personalized Mental Healthcare Platform
-**Submodule 3: Multilingual AI Wellness Assistant and Intelligent Monitoring Application**  
-*B.Tech Major Project • Phase II Hackathon & Production Deployment Guide*
+### Multilingual AI Wellness Assistant and Intelligent Monitoring Application
+*Adaptive Digital Twin-Based Personalized Mental Healthcare Platform • Mobile Application Module*
 
 ---
 

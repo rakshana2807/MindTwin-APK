@@ -1,5 +1,7 @@
 # MindTwin AI — Hardware Module
 
+*Part of MindTwin AI: **Multilingual AI Wellness Assistant and Intelligent Monitoring Application***
+
 This module is reserved for the **MindTwin AI ESP32 Wearable Hardware** subsystem.
 
 ## Scope & Components

@@ -174,7 +174,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                         ),
                         const SizedBox(height: 12),
                         const IcyFrostBadge(
-                          label: 'B.Tech Major Project • Submodule 3',
+                          label: 'Multilingual AI Wellness & Monitoring',
                         ),
                       ],
                     ),

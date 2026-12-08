@@ -1,6 +1,6 @@
-# MindTwin AI
+# MindTwin AI — Multilingual AI Wellness Assistant and Intelligent Monitoring Application
 
-**MindTwin AI** is an adaptive Digital Twin mental wellness platform combining wearable physiological telemetry, multilingual AI emotion analysis, and a Flutter mobile application.
+**MindTwin AI (Multilingual AI Wellness Assistant and Intelligent Monitoring Application)** is an adaptive Digital Twin mental wellness platform combining wearable physiological telemetry, multilingual AI emotion analysis, and a Flutter mobile application.
 
 ## Repository Structure
 

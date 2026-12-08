@@ -1,5 +1,7 @@
 # MindTwin AI — AI Model Module
 
+*Part of MindTwin AI: **Multilingual AI Wellness Assistant and Intelligent Monitoring Application***
+
 This module is reserved for the **MindTwin AI Emotion Analysis Model & FastAPI Inference Backend**.
 
 ## Scope & Architecture

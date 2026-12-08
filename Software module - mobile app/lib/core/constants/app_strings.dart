@@ -1,8 +1,8 @@
 class AppStrings {
   static const String appName = 'MindTwin AI';
   static const String appTagline = 'Your Personal Wellness Companion';
-  static const String submoduleTitle =
-      'Multilingual AI Wellness Assistant & Intelligent Monitoring Application';
+  static const String projectTitle =
+      'Multilingual AI Wellness Assistant and Intelligent Monitoring Application';
 
   // Navigation
   static const String navHome = 'Home';
