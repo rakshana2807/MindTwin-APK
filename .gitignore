@@ -1,61 +1,36 @@
-# Miscellaneous
+# Build artifacts, caches, IDE, and temporary files
+**/build/
+**/.dart_tool/
+**/.flutter-plugins-dependencies
+**/.pub-cache/
+**/.pub/
+**/coverage/
+**/.gradle/
+**/.kotlin/
+**/.cxx/
+**/ephemeral/
+**/.idea/
+**/*.iml
+**/local.properties
+**/*.apk
+**/*.aab
 *.class
 *.log
 *.pyc
-*.swp
-.DS_Store
-.atom/
-.build/
-.buildlog/
-.history
-.svn/
-.swiftpm/
-migrate_working_dir/
-
-# IntelliJ related
-*.iml
-*.ipr
-*.iws
-.idea/
-
-# The .vscode folder contains launch configuration and tasks you configure in
-# VS Code which you may wish to be included in version control, so this line
-# is commented out by default.
-#.vscode/
-
-# Flutter/Dart/Pub related
-**/doc/api/
-**/ios/Flutter/.last_build_id
-.dart_tool/
-.flutter-plugins-dependencies
-.pub-cache/
-.pub/
-/build/
-build/
-**/build/
-/coverage/
-
-# Temporary and binary build artifacts
+__pycache__/
+.venv/
+venv/
 *.tmp
 *.temp
 *.bak
 *.orig
+*.swp
+.DS_Store
 Thumbs.db
-**/*.apk
-**/*.aab
+.history
+.widget_preview/
 
-# Symbolication related
-app.*.symbols
-
-# Obfuscation related
-app.*.map.json
-
-# Android Studio will place build artifacts here
-/android/app/debug
-/android/app/profile
-/android/app/release
-
-# Signing & key files (never track keystores or signing credentials)
+# Signing keys, keystores, and release credentials
 *.keystore
 **/*.keystore
 *.jks
@@ -70,22 +45,21 @@ app.*.map.json
 **/*.key
 *.mobileprovision
 **/*.mobileprovision
-**/key.properties
 key.properties
+**/key.properties
 
-# Environment variables and API secrets (keep .env.example template)
+# Environment variables and API secrets (preserve .env.example templates)
 .env
 .env.*
 **/.env
 **/.env.*
-!.env.example
+!**/.env.example
 **/*.secret*
 **/secrets.*
 
 # Firebase credentials and private configuration
 google-services.json
 **/google-services.json
-android/app/google-services.json
 GoogleService-Info.plist
 **/GoogleService-Info.plist
 **/*firebase-adminsdk*.json
@@ -93,8 +67,5 @@ GoogleService-Info.plist
 **/*serviceAccount*.json
 firebase_app_id_file.json
 **/firebase_app_id_file.json
-.firebase/
-.firebaserc
-
-# Widget Preview related
-.widget_preview/
+**/.firebase/
+**/.firebaserc
