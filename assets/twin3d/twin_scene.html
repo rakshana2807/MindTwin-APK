@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MindTwin 3D Digital Twin</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 32%, #f4f2fd 0%, #e7e5f8 52%, #dadcf0 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      touch-action: none;
+    }
+    body.dark {
+      background: radial-gradient(circle at 50% 32%, #232542 0%, #191b31 56%, #111322 100%);
+    }
+    #canvas-host {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    #loading-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 10px;
+      pointer-events: none;
+      color: #4c4f69;
+      font-size: 12px;
+      font-weight: 600;
+      transition: opacity 0.25s ease;
+    }
+    body.dark #loading-overlay {
+      color: #c7d2fe;
+    }
+    #loading-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .spinner {
+      width: 28px;
+      height: 28px;
+      border: 3px solid rgba(139, 124, 246, 0.24);
+      border-top-color: #8b7cf6;
+      border-radius: 50%;
+      animation: spin 0.85s linear infinite;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    #error-fallback {
+      display: none;
+      position: absolute;
+      inset: 0;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      padding: 20px;
+      text-align: center;
+      font-size: 13px;
+      color: #374151;
+    }
+    body.dark #error-fallback {
+      color: #e5e7eb;
+    }
+  </style>
+  <script src="../garden3d/three.min.js"></script>
+  <script src="./GLTFLoader.js"></script>
+</head>
+<body>
+  <div id="canvas-host">
+    <div id="loading-overlay">
+      <div class="spinner"></div>
+      <div id="loading-text">Loading 3D Digital Twin...</div>
+    </div>
+    <div id="error-fallback">
+      <strong id="error-title">3D Digital Twin Unavailable</strong>
+      <p id="error-msg" style="max-width: 260px; opacity: 0.78; margin-top: 6px;">
+        WebGL rendering is unavailable on this device.
+      </p>
+    </div>
+  </div>
+
+  <script>
+  (function () {
+    'use strict';
+
+    const host = document.getElementById('canvas-host');
+    const loadingOverlay = document.getElementById('loading-overlay');
+    const loadingText = document.getElementById('loading-text');
+    const errorFallback = document.getElementById('error-fallback');
+    const errorMsg = document.getElementById('error-msg');
+
+    function emitToFlutter(payload) {
+      const json = JSON.stringify(payload);
+      try {
+        if (window.MindTwinTwin && typeof window.MindTwinTwin.postMessage === 'function') {
+          window.MindTwinTwin.postMessage(json);
+        }
+      } catch (_) {}
+      try {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage(
+            JSON.stringify({ source: 'mindtwin-twin3d', payload: payload }),
+            '*'
+          );
+        }
+      } catch (_) {}
+    }
+
+    function showError(msg) {
+      loadingOverlay.classList.add('hidden');
+      errorMsg.textContent = msg;
+      errorFallback.style.display = 'flex';
+      emitToFlutter({ type: 'error', message: msg });
+    }
+
+    if (typeof THREE === 'undefined' || typeof THREE.GLTFLoader === 'undefined') {
+      showError('Three.js GLTFLoader failed to initialize.');
+      return;
+    }
+
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: true,
+        powerPreference: 'high-performance',
+      });
+    } catch (e) {
+      showError('Hardware-accelerated WebGL context could not be created.');
+      return;
+    }
+
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.06;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.setSize(host.clientWidth || 320, host.clientHeight || 360);
+    host.insertBefore(renderer.domElement, loadingOverlay);
+
+    const canvas = renderer.domElement;
+    canvas.addEventListener('webglcontextlost', function (e) {
+      e.preventDefault();
+      isPaused = true;
+      emitToFlutter({ type: 'contextLost' });
+    });
+    canvas.addEventListener('webglcontextrestored', function () {
+      isPaused = false;
+      emitToFlutter({ type: 'contextRestored' });
+    });
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(
+      28,
+      (host.clientWidth || 320) / (host.clientHeight || 360),
+      0.05,
+      30
+    );
+
+    // Three-point wellness studio lighting for realistic skin & fabric depth
+    const hemiLight = new THREE.HemisphereLight(0xfffaf6, 0x7b7892, 0.85);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xfff4e6, 1.35);
+    keyLight.position.set(1.6, 2.7, 2.4);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.near = 0.5;
+    keyLight.shadow.camera.far = 8;
+    keyLight.shadow.camera.left = -1.2;
+    keyLight.shadow.camera.right = 1.2;
+    keyLight.shadow.camera.top = 2.2;
+    keyLight.shadow.camera.bottom = -0.2;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0xe4e0ff, 0.55);
+    fillLight.position.set(-1.8, 1.4, 1.5);
+    scene.add(fillLight);
+
+    const rimLight = new THREE.DirectionalLight(0xcbe3ff, 0.85);
+    rimLight.position.set(-1.4, 2.1, -2.2);
+    scene.add(rimLight);
+
+    // Subtle soft shadow floor & wellness aura ring under avatar
+    const floorGeo = new THREE.CircleGeometry(1.15, 48);
+    const floorMat = new THREE.ShadowMaterial({ opacity: 0.16 });
+    const shadowFloor = new THREE.Mesh(floorGeo, floorMat);
+    shadowFloor.rotation.x = -Math.PI / 2;
+    shadowFloor.receiveShadow = true;
+    scene.add(shadowFloor);
+
+    const auraRingGeo = new THREE.RingGeometry(0.48, 0.56, 64);
+    const auraRingMat = new THREE.MeshBasicMaterial({
+      color: 0x8b7cf6,
+      transparent: true,
+      opacity: 0.25,
+      side: THREE.DoubleSide,
+    });
+    const auraRing = new THREE.Mesh(auraRingGeo, auraRingMat);
+    auraRing.rotation.x = -Math.PI / 2;
+    auraRing.position.y = 0.002;
+    scene.add(auraRing);
+
+    // Orbit & framing state
+    let currentGender = null;
+    let loadedGender = null;
+    let currentMood = 'calm';
+    let currentStage = 1;
+    let framingMode = 'upper'; // 'upper' (portrait/torso) | 'full' (head-to-toe)
+    let isPaused = false;
+    let activeModel = null;
+    let avatarMetrics = { height: 1.75, headY: 1.52 };
+    let morphTargetsList = [];
+    let boneMap = {};
+    let baseQuats = {};
+    let loadSeq = 0;
+    let glbChunkBuffers = {};
+
+    const camState = {
+      yaw: 0.08,
+      pitch: 0.06,
+      distance: 1.45,
+      targetYaw: 0.08,
+      targetPitch: 0.06,
+      targetDistance: 1.45,
+      targetY: 1.24,
+      desiredTargetY: 1.24,
+    };
+
+    function applyCameraPreset(mode, snap) {
+      framingMode = mode === 'full' ? 'full' : 'upper';
+      const h = avatarMetrics.height || 1.75;
+      if (framingMode === 'full') {
+        camState.desiredTargetY = h * 0.50 + 0.02;
+        camState.targetDistance = h * 2.02 + 0.56;
+        camState.targetPitch = 0.07;
+      } else {
+        camState.desiredTargetY = h * 0.78 + 0.03;
+        camState.targetDistance = h * 0.78 + 0.22;
+        camState.targetPitch = 0.04;
+      }
+      if (snap) {
+        camState.targetY = camState.desiredTargetY;
+        camState.distance = camState.targetDistance;
+        camState.pitch = camState.targetPitch;
+        camState.yaw = camState.targetYaw;
+      }
+    }
+
+    function disposeObjectTree(root) {
+      if (!root) return;
+      root.traverse(function (obj) {
+        if (obj.geometry) {
+          obj.geometry.dispose();
+        }
+        if (obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (const m of mats) {
+            if (!m) continue;
+            for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) {
+              if (m[key]) {
+                m[key].dispose();
+              }
+            }
+            m.dispose();
+          }
+        }
+      });
+    }
+
+    function clearActiveModel() {
+      if (activeModel) {
+        scene.remove(activeModel);
+        disposeObjectTree(activeModel);
+        activeModel = null;
+      }
+      morphTargetsList = [];
+      boneMap = {};
+      baseQuats = {};
+    }
+
+    function applyIdleRestPose() {
+      const relaxArm = function (name, zAngle, xAngle) {
+        const b = boneMap[name];
+        if (!b) return;
+        if (zAngle) b.rotateZ(zAngle);
+        if (xAngle) b.rotateX(xAngle);
+      };
+      relaxArm('LeftArm', -0.58, 0.0);
+      relaxArm('RightArm', 0.58, 0.0);
+      relaxArm('LeftForeArm', 0.04, 0.0);
+      relaxArm('RightForeArm', -0.04, 0.0);
+      relaxArm('LeftShoulder', -0.03, 0);
+      relaxArm('RightShoulder', 0.03, 0);
+
+      // Snapshot posed rest quaternions so idle breathing/sway layers smoothly
+      for (const [k, b] of Object.entries(boneMap)) {
+        baseQuats[k] = b.quaternion.clone();
+      }
+    }
+
+    function setupLoadedGltf(gltf, seq) {
+      if (seq !== loadSeq) {
+        disposeObjectTree(gltf.scene);
+        return;
+      }
+
+      clearActiveModel();
+      const root = gltf.scene;
+      activeModel = root;
+      loadedGender = currentGender;
+
+      morphTargetsList = [];
+      boneMap = {};
+      baseQuats = {};
+
+      root.traverse(function (obj) {
+        if (obj.isBone && obj.name) {
+          // Strip common prefixes (e.g. mixamorigLeftArm -> LeftArm)
+          const clean = obj.name.replace(/^mixamorig[:_]?/i, '');
+          boneMap[clean] = obj;
+        }
+        if (obj.isMesh) {
+          obj.frustumCulled = false;
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+
+          const nameLower = (obj.name || '').toLowerCase();
+          const mat = obj.material;
+          if (mat) {
+            if (nameLower.includes('hair')) {
+              mat.alphaTest = 0.35;
+              mat.transparent = false;
+              mat.depthWrite = true;
+              mat.side = THREE.DoubleSide;
+              mat.roughness = 0.62;
+              mat.needsUpdate = true;
+            } else if (nameLower.includes('eyelashes') || nameLower.includes('eyebrows')) {
+              mat.transparent = true;
+              mat.alphaTest = 0.08;
+              mat.depthWrite = false;
+              mat.side = THREE.DoubleSide;
+              mat.needsUpdate = true;
+            } else if (nameLower.includes('eyes')) {
+              mat.roughness = 0.12;
+              mat.metalness = 0.05;
+            } else if (nameLower === 'body') {
+              mat.roughness = 0.54;
+              mat.metalness = 0.0;
+            }
+          }
+
+          if (obj.morphTargetDictionary && obj.morphTargetInfluences) {
+            morphTargetsList.push(obj);
+          }
+        }
+      });
+
+      // HumanForge GLBs already place ground feet at y = 0 in skinned world space.
+      // Three.js Box3.setFromObject() reads quantized local [-1, 1] geometry bounds
+      // rather than skinned world vertices, so derive height cleanly from the Head bone.
+      root.position.set(0, 0, 0);
+      root.updateMatrixWorld(true);
+      const headBone = boneMap['Head'];
+      const headPos = new THREE.Vector3();
+      if (headBone) {
+        headBone.getWorldPosition(headPos);
+      }
+      const computedHeadY = headBone ? headPos.y + 0.11 : 1.54;
+      const computedHeight = headBone ? Math.max(1.5, (headPos.y + 0.08) / 0.865) : 1.76;
+      avatarMetrics = {
+        height: computedHeight,
+        headY: computedHeadY,
+      };
+
+      applyIdleRestPose();
+      scene.add(root);
+      applyCameraPreset(framingMode, true);
+
+      const immediateMood = getMoodWeights(currentMood);
+      for (const key of Object.keys(activeMoodWeights)) {
+        activeMoodWeights[key] = immediateMood[key] || 0;
+        setMorph(key, activeMoodWeights[key]);
+      }
+
+      loadingOverlay.classList.add('hidden');
+      errorFallback.style.display = 'none';
+      emitToFlutter({
+        type: 'modelLoaded',
+        gender: currentGender,
+        bonesCount: Object.keys(boneMap).length,
+        morphMeshCount: morphTargetsList.length,
+      });
+    }
+
+    function setMorph(name, weight) {
+      for (const mesh of morphTargetsList) {
+        const idx = mesh.morphTargetDictionary[name];
+        if (idx !== undefined && idx < mesh.morphTargetInfluences.length) {
+          mesh.morphTargetInfluences[idx] = weight;
+        }
+      }
+    }
+
+    function getMoodWeights(mood) {
+      const m = (mood || '').toLowerCase();
+      if (m.includes('happy') || m.includes('good') || m.includes('positive') || m.includes('uplifted') || m.includes('joy')) {
+        return { mouthSmile: 0.62, mouthDimple: 0.20, eyeSquintLeft: 0.16, eyeSquintRight: 0.16, browInnerUpLeft: 0.0, browInnerUpRight: 0.0, mouthFrown: 0.0 };
+      }
+      if (m.includes('calm') || m.includes('balanced') || m.includes('steady') || m.includes('rest')) {
+        return { mouthSmile: 0.34, mouthDimple: 0.12, eyeSquintLeft: 0.08, eyeSquintRight: 0.08, browInnerUpLeft: 0.0, browInnerUpRight: 0.0, mouthFrown: 0.0 };
+      }
+      if (m.includes('stress') || m.includes('anxious') || m.includes('sad') || m.includes('low')) {
+        return { mouthSmile: 0.0, mouthDimple: 0.0, eyeSquintLeft: 0.10, eyeSquintRight: 0.10, browInnerUpLeft: 0.42, browInnerUpRight: 0.42, mouthFrown: 0.35 };
+      }
+      return { mouthSmile: 0.24, mouthDimple: 0.08, eyeSquintLeft: 0.05, eyeSquintRight: 0.05, browInnerUpLeft: 0.0, browInnerUpRight: 0.0, mouthFrown: 0.0 };
+    }
+
+    const activeMoodWeights = {
+      mouthSmile: 0.2,
+      mouthDimple: 0.06,
+      eyeSquintLeft: 0.05,
+      eyeSquintRight: 0.05,
+      browInnerUpLeft: 0.0,
+      browInnerUpRight: 0.0,
+      mouthFrown: 0.0,
+    };
+
+    function loadAvatarModel(gender) {
+      const normalized = (gender === 'female' || gender === 'male') ? gender : 'female';
+      if (normalized === currentGender && activeModel) return;
+      currentGender = normalized;
+      const mySeq = ++loadSeq;
+
+      loadingText.textContent = normalized === 'female'
+        ? 'Loading Female 3D Digital Twin...'
+        : 'Loading Male 3D Digital Twin...';
+      loadingOverlay.classList.remove('hidden');
+      errorFallback.style.display = 'none';
+
+      const modelUrl = normalized === 'female'
+        ? '../avatars3d/female_twin.glb'
+        : '../avatars3d/male_twin.glb';
+
+      const loader = new THREE.GLTFLoader();
+      loader.load(
+        modelUrl,
+        function (gltf) {
+          setupLoadedGltf(gltf, mySeq);
+        },
+        undefined,
+        function () {
+          // On file:// Android WebView where fetch/XHR is blocked, request local
+          // Flutter asset bytes cleanly over the JS bridge and call loader.parse.
+          emitToFlutter({ type: 'requestGlbData', gender: normalized, seq: mySeq });
+        }
+      );
+    }
+
+    // Touch / pointer orbit controls
+    const activePointers = new Map();
+    let prevPinchDist = null;
+    let lastSingle = null;
+
+    canvas.addEventListener('pointerdown', function (e) {
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activePointers.size === 1) {
+        lastSingle = { x: e.clientX, y: e.clientY };
+        prevPinchDist = null;
+      } else if (activePointers.size === 2) {
+        const pts = Array.from(activePointers.values());
+        prevPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      }
+      emitToFlutter({ type: 'interactionStart' });
+    });
+
+    canvas.addEventListener('pointermove', function (e) {
+      if (!activePointers.has(e.pointerId)) return;
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activePointers.size === 1 && lastSingle) {
+        const dx = e.clientX - lastSingle.x;
+        const dy = e.clientY - lastSingle.y;
+        lastSingle = { x: e.clientX, y: e.clientY };
+        camState.targetYaw += dx * 0.011;
+        camState.targetPitch = Math.max(-0.22, Math.min(0.45, camState.targetPitch + dy * 0.005));
+      } else if (activePointers.size === 2) {
+        const pts = Array.from(activePointers.values());
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        if (prevPinchDist && dist > 10) {
+          const factor = prevPinchDist / dist;
+          camState.targetDistance = Math.max(0.75, Math.min(5.2, camState.targetDistance * factor));
+        }
+        prevPinchDist = dist;
+      }
+    });
+
+    function releasePointer(e) {
+      activePointers.delete(e.pointerId);
+      if (activePointers.size === 0) {
+        lastSingle = null;
+        prevPinchDist = null;
+        emitToFlutter({ type: 'interactionEnd' });
+      }
+    }
+    canvas.addEventListener('pointerup', releasePointer);
+    canvas.addEventListener('pointercancel', releasePointer);
+
+    canvas.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      const delta = e.deltaY > 0 ? 0.14 : -0.14;
+      camState.targetDistance = Math.max(0.75, Math.min(5.2, camState.targetDistance + delta));
+    }, { passive: false });
+
+    // Animation loop: breathing, natural blinking, idle sway, optional gesture
+    const tempEuler = new THREE.Euler();
+    const tempQuat = new THREE.Quaternion();
+    let lastTime = performance.now();
+    let elapsed = 0;
+    let nextBlinkAt = 2.6;
+    let blinkClock = -1;
+
+    function rotateBoneOffset(boneName, rx, ry, rz) {
+      const bone = boneMap[boneName];
+      const base = baseQuats[boneName];
+      if (!bone || !base) return;
+      tempEuler.set(rx, ry, rz, 'XYZ');
+      tempQuat.setFromEuler(tempEuler);
+      bone.quaternion.copy(base).multiply(tempQuat);
+    }
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      if (!isPaused) {
+        elapsed += dt;
+
+        // Frame-rate independent smooth camera damping
+        const damp = 1 - Math.exp(-9.0 * dt);
+        camState.yaw += (camState.targetYaw - camState.yaw) * damp;
+        camState.pitch += (camState.targetPitch - camState.pitch) * damp;
+        camState.distance += (camState.targetDistance - camState.distance) * damp;
+        camState.targetY += (camState.desiredTargetY - camState.targetY) * damp;
+
+        camera.position.set(
+          Math.sin(camState.yaw) * Math.cos(camState.pitch) * camState.distance,
+          camState.targetY + Math.sin(camState.pitch) * camState.distance,
+          Math.cos(camState.yaw) * Math.cos(camState.pitch) * camState.distance
+        );
+        camera.lookAt(0, camState.targetY, 0);
+
+        if (activeModel) {
+          // 1. Calm mindfulness breathing (~4.8s cycle)
+          const breathPhase = elapsed * ((Math.PI * 2) / 4.8);
+          const breath = Math.sin(breathPhase);
+          const breathUpper = Math.sin(breathPhase - 0.35);
+
+          rotateBoneOffset('Spine', breath * 0.012, Math.sin(elapsed * 0.45) * 0.018, 0);
+          rotateBoneOffset('Spine1', breathUpper * 0.018, 0, 0);
+          rotateBoneOffset('Spine2', breathUpper * 0.022, 0, 0);
+          rotateBoneOffset('LeftShoulder', 0, 0, -breath * 0.018);
+          rotateBoneOffset('RightShoulder', 0, 0, breath * 0.018);
+
+          // 2. Gentle head poise & calm presence look
+          rotateBoneOffset(
+            'Neck',
+            Math.sin(elapsed * 0.55) * 0.015,
+            Math.sin(elapsed * 0.35) * 0.032,
+            Math.cos(elapsed * 0.42) * 0.012
+          );
+          rotateBoneOffset(
+            'Head',
+            Math.sin(elapsed * 0.62 + 0.5) * 0.018,
+            Math.sin(elapsed * 0.38) * 0.042,
+            Math.sin(elapsed * 0.28) * 0.015
+          );
+
+          // 3. Subtle relaxed arm & hand breath sway
+          const armSwing = Math.sin(elapsed * 0.85) * 0.018;
+          rotateBoneOffset('LeftArm', armSwing, 0, -breath * 0.014);
+          rotateBoneOffset('RightArm', -armSwing * 0.8, 0, breath * 0.014);
+          rotateBoneOffset('LeftForeArm', Math.sin(elapsed * 0.72) * 0.02, 0, 0);
+          rotateBoneOffset('RightForeArm', Math.sin(elapsed * 0.72 + 0.8) * 0.02, 0, 0);
+
+          // 4. Natural eye blinking every 3.0-5.2 seconds
+          if (elapsed >= nextBlinkAt && blinkClock < 0) {
+            blinkClock = 0;
+          }
+          let blinkWeight = 0;
+          if (blinkClock >= 0) {
+            blinkClock += dt;
+            const blinkDuration = 0.19;
+            if (blinkClock <= blinkDuration) {
+              const p = blinkClock / blinkDuration;
+              blinkWeight = Math.sin(p * Math.PI);
+            } else {
+              blinkClock = -1;
+              nextBlinkAt = elapsed + 2.9 + Math.random() * 2.4;
+            }
+          }
+          setMorph('eyeBlinkLeft', blinkWeight);
+          setMorph('eyeBlinkRight', blinkWeight);
+
+          // 5. Smooth facial mood interpolation
+          const goalMood = getMoodWeights(currentMood);
+          for (const key of Object.keys(activeMoodWeights)) {
+            activeMoodWeights[key] += (goalMood[key] - activeMoodWeights[key]) * Math.min(1, dt * 3.5);
+            setMorph(key, activeMoodWeights[key]);
+          }
+        }
+
+        // Subtle aura pulse
+        const auraScale = 0.96 + Math.sin(elapsed * 1.4) * 0.04;
+        auraRing.scale.set(auraScale, auraScale, 1);
+        auraRingMat.opacity = 0.18 + Math.sin(elapsed * 1.4) * 0.07;
+
+        renderer.render(scene, camera);
+      }
+    }
+
+    function applyState(state) {
+      if (!state || typeof state !== 'object') return;
+      if (state.dark === true) {
+        document.body.classList.add('dark');
+      } else if (state.dark === false) {
+        document.body.classList.remove('dark');
+      }
+      if (state.mood) {
+        currentMood = String(state.mood);
+      }
+      if (state.stage) {
+        currentStage = Number(state.stage) || 1;
+        const stageColors = {
+          1: 0xc4b5fd,
+          2: 0x38bdf8,
+          3: 0x8b7cf6,
+          4: 0x10b981,
+        };
+        auraRingMat.color.setHex(stageColors[currentStage] || 0x8b7cf6);
+      }
+      if (state.framing) {
+        applyCameraPreset(String(state.framing));
+      }
+      if (state.gender) {
+        loadAvatarModel(String(state.gender));
+      }
+    }
+
+    function handleCommand(cmd) {
+      if (!cmd || typeof cmd !== 'object') return;
+      if (cmd.cmd === 'setState') {
+        applyState(cmd.state);
+      } else if (cmd.cmd === 'zoom') {
+        const d = Number(cmd.delta) || 0;
+        camState.targetDistance = Math.max(0.75, Math.min(5.2, camState.targetDistance + d));
+      } else if (cmd.cmd === 'resetCamera') {
+        camState.targetYaw = 0.08;
+        applyCameraPreset(framingMode, false);
+      } else if (cmd.cmd === 'setFraming') {
+        applyCameraPreset(cmd.mode, cmd.snap === true);
+      } else if (cmd.cmd === 'dispose') {
+        if (window.MindTwinAvatar && typeof window.MindTwinAvatar.dispose === 'function') {
+          window.MindTwinAvatar.dispose();
+        }
+      } else if (cmd.cmd === 'glbChunk') {
+        const key = String(cmd.seq);
+        if (!glbChunkBuffers[key]) glbChunkBuffers[key] = [];
+        glbChunkBuffers[key][cmd.index] = cmd.data;
+        if (cmd.isLast) {
+          const seq = Number(cmd.seq);
+          const b64 = glbChunkBuffers[key].join('');
+          delete glbChunkBuffers[key];
+          if (seq !== loadSeq) return;
+          try {
+            const binaryStr = atob(b64);
+            const len = binaryStr.length;
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) bytes[i] = binaryStr.charCodeAt(i);
+            const loader = new THREE.GLTFLoader();
+            loader.parse(
+              bytes.buffer,
+              '',
+              function (gltf) {
+                setupLoadedGltf(gltf, seq);
+              },
+              function (err) {
+                showError('Unable to decode local 3D model: ' + (err && err.message ? err.message : err));
+              }
+            );
+          } catch (err) {
+            showError('Failed to decode bundled 3D avatar data.');
+          }
+        }
+      }
+    }
+
+    window.MindTwinAvatar = {
+      setState: applyState,
+      zoom: function (delta) { handleCommand({ cmd: 'zoom', delta: delta }); },
+      resetCamera: function () { handleCommand({ cmd: 'resetCamera' }); },
+      setFraming: function (mode, snap) { handleCommand({ cmd: 'setFraming', mode: mode, snap: !!snap }); },
+      pushGlbChunk: function (seq, index, total, data, isLast) {
+        handleCommand({ cmd: 'glbChunk', seq: seq, index: index, total: total, data: data, isLast: isLast });
+      },
+      dispose: function () {
+        isPaused = true;
+        clearActiveModel();
+        floorGeo.dispose();
+        floorMat.dispose();
+        auraRingGeo.dispose();
+        auraRingMat.dispose();
+        renderer.dispose();
+      },
+    };
+
+    window.addEventListener('message', function (event) {
+      if (!event || typeof event.data !== 'string') return;
+      try {
+        const msg = JSON.parse(event.data);
+        if (msg && msg.target === 'mindtwin-twin3d') {
+          handleCommand(msg);
+        }
+      } catch (_) {}
+    });
+
+    function onResize() {
+      const w = host.clientWidth || 320;
+      const h = host.clientHeight || 360;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+    window.addEventListener('resize', onResize);
+
+    // Expose safe read-only state for automated preview verification
+    window.__mindtwinTwinState = function () {
+      return {
+        gender: currentGender,
+        loadedGender: loadedGender,
+        mood: currentMood,
+        framing: framingMode,
+        hasModel: !!activeModel && loadedGender === currentGender,
+        bones: Object.keys(boneMap).length,
+        morphMeshes: morphTargetsList.length,
+        yaw: camState.yaw,
+        distance: camState.distance,
+      };
+    };
+
+    requestAnimationFrame(animate);
+    emitToFlutter({ type: 'ready' });
+  })();
+  </script>
+</body>
+</html>

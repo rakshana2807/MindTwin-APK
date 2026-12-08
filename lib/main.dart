@@ -1,0 +1,19 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'app/app.dart';
+import 'firebase_options.dart';
+import 'services/firebase/firebase_config.dart';
+import 'services/notifications/notification_service.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await FirebaseConfig.initialize(
+    options: DefaultFirebaseOptions.currentPlatformOrNull,
+  );
+  await NotificationService.syncSchedules();
+  runApp(
+    const ProviderScope(
+      child: MindTwinApp(),
+    ),
+  );
+}

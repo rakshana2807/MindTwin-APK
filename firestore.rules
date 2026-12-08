@@ -1,0 +1,104 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Security Helper Functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // User Profile Document
+    match /users/{userId} {
+      allow read, delete: if isOwner(userId);
+      allow create: if isOwner(userId);
+      allow update: if isOwner(userId) &&
+        (!('gender' in resource.data) || resource.data.gender == null || request.resource.data.gender == resource.data.gender) &&
+        (!('digitalTwinType' in resource.data) || resource.data.digitalTwinType == null || request.resource.data.digitalTwinType == resource.data.digitalTwinType);
+
+      // Subcollection: Mood Check-ins (Web & Mobile primary) + legacy mood_entries
+      match /moodCheckIns/{entryId} {
+        allow read, write: if isOwner(userId);
+      }
+      match /mood_entries/{entryId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // Subcollection: Private Video Check-in Metadata (never shared publicly)
+      match /videoCheckIns/{videoId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId) &&
+          (!('userId' in request.resource.data) || request.resource.data.userId == userId);
+      }
+
+      // Subcollection: Game Progression & Personal Bests
+      match /gameProgress/{gameId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // Subcollection: Digital Garden State
+      match /digitalGarden/{docId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) &&
+          (!('ownerUid' in request.resource.data) || request.resource.data.ownerUid == userId);
+        allow delete: if isOwner(userId);
+      }
+
+      // Subcollection: Activity Completions & Preferences / XP
+      match /activityCompletions/{completionId} {
+        allow read, write: if isOwner(userId);
+      }
+      match /activityPreferences/{prefId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // Subcollection: Digital Twin Progress & Aggregates
+      match /digitalTwin/{docId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // Subcollection: Mindy AI Sessions and Messages
+      match /mindySessions/{sessionId} {
+        allow read, write: if isOwner(userId);
+
+        match /messages/{messageId} {
+          allow read, write: if isOwner(userId);
+        }
+      }
+      match /chat_sessions/{sessionId} {
+        allow read, write: if isOwner(userId);
+
+        match /messages/{messageId} {
+          allow read, write: if isOwner(userId);
+        }
+      }
+
+      // Subcollection: Wearable Biosignal Telemetry & Connected BLE Devices
+      match /biosignals/{readingId} {
+        allow read, write: if isOwner(userId);
+      }
+      match /sensor_readings/{readingId} {
+        allow read, write: if isOwner(userId);
+      }
+      match /device_connections/{deviceId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // Subcollection: Wellness / Progress Reports
+      match /progressReports/{reportId} {
+        allow read, write: if isOwner(userId);
+      }
+      match /wellness_reports/{reportId} {
+        allow read, write: if isOwner(userId);
+      }
+    }
+
+    // Strict default deny for all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

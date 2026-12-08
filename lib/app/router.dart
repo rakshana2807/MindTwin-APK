@@ -1,0 +1,279 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../features/authentication/domain/user_model.dart';
+import '../providers/app_providers.dart';
+import '../features/authentication/presentation/screens/complete_profile_screen.dart';
+import '../features/authentication/presentation/screens/forgot_password_screen.dart';
+import '../features/authentication/presentation/screens/login_screen.dart';
+import '../features/authentication/presentation/screens/register_screen.dart';
+import '../features/authentication/presentation/screens/splash_screen.dart';
+import '../features/authentication/presentation/screens/welcome_screen.dart';
+import '../features/digital_twin/presentation/screens/digital_twin_screen.dart';
+import '../features/garden/presentation/screens/digital_garden_screen.dart';
+import '../features/activities/presentation/screens/activities_hub_screen.dart';
+import '../features/activities/presentation/screens/journals_list_screen.dart';
+import '../features/activities/presentation/screens/reframes_list_screen.dart';
+import '../features/home/presentation/screens/home_dashboard_screen.dart';
+import '../features/home/presentation/screens/main_shell_screen.dart';
+import '../features/insights/presentation/screens/insights_screen.dart';
+import '../features/mindy_chat/presentation/screens/mindy_chat_screen.dart';
+import '../features/mood_tracking/presentation/screens/mood_checkin_screen.dart';
+import '../features/mood_tracking/presentation/screens/mood_history_screen.dart';
+import '../features/profile/presentation/screens/edit_profile_screen.dart';
+import '../features/profile/presentation/screens/profile_screen.dart';
+import '../features/video_checkins/presentation/screens/video_checkin_detail_screen.dart';
+import '../features/video_checkins/presentation/screens/video_checkin_history_screen.dart';
+import '../features/video_checkins/presentation/screens/video_checkin_screen.dart';
+import '../features/wearable/presentation/screens/wearable_scan_screen.dart';
+
+class _RouterAuthNotifier extends ChangeNotifier {
+  void refresh() => notifyListeners();
+}
+
+const Set<String> _publicAuthRoutes = {
+  '/splash',
+  '/welcome',
+  '/login',
+  '/register',
+  '/forgot-password',
+};
+
+final routerProvider = Provider<GoRouter>((ref) {
+  final refreshNotifier = _RouterAuthNotifier();
+  ref.listen<AsyncValue<UserModel?>>(authStateProvider, (_, __) {
+    refreshNotifier.refresh();
+  });
+  final router = createAppRouter(
+    refreshListenable: refreshNotifier,
+    readAuthState: () => ref.read(authStateProvider),
+  );
+  ref.onDispose(() {
+    router.dispose();
+    refreshNotifier.dispose();
+  });
+  return router;
+});
+
+GoRouter createAppRouter({
+  Listenable? refreshListenable,
+  AsyncValue<UserModel?> Function()? readAuthState,
+}) {
+  final rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
+  final shellNavigatorHome =
+      GlobalKey<NavigatorState>(debugLabel: 'shellHome');
+  final shellNavigatorMindy =
+      GlobalKey<NavigatorState>(debugLabel: 'shellMindy');
+  final shellNavigatorGarden =
+      GlobalKey<NavigatorState>(debugLabel: 'shellGarden');
+  final shellNavigatorActivities =
+      GlobalKey<NavigatorState>(debugLabel: 'shellActivities');
+  final shellNavigatorWearable =
+      GlobalKey<NavigatorState>(debugLabel: 'shellWearable');
+  final shellNavigatorInsights =
+      GlobalKey<NavigatorState>(debugLabel: 'shellInsights');
+  final shellNavigatorProfile =
+      GlobalKey<NavigatorState>(debugLabel: 'shellProfile');
+  String? pendingDeepLink;
+  return GoRouter(
+    navigatorKey: rootNavigatorKey,
+    initialLocation: '/splash',
+    refreshListenable: refreshListenable,
+    redirect: readAuthState == null
+        ? null
+        : (context, state) {
+            final loc = state.matchedLocation;
+            final authState = readAuthState();
+
+            if (authState.isLoading || authState.hasError) {
+              if (!_publicAuthRoutes.contains(loc) && loc != '/complete-profile') {
+                pendingDeepLink = state.uri.toString();
+              }
+              return loc == '/splash' ? null : '/splash';
+            }
+
+            final user = authState.value;
+            if (user == null) {
+              pendingDeepLink = null;
+              if (loc == '/splash') return '/welcome';
+              if (_publicAuthRoutes.contains(loc)) return null;
+              return '/welcome';
+            }
+
+            if (user.needsProfileCompletion) {
+              return loc == '/complete-profile' ? null : '/complete-profile';
+            }
+
+            if (_publicAuthRoutes.contains(loc) || loc == '/complete-profile') {
+              final target = pendingDeepLink;
+              pendingDeepLink = null;
+              if (target != null && target.isNotEmpty) return target;
+              return '/home';
+            }
+            return null;
+          },
+    routes: [
+    GoRoute(
+      path: '/splash',
+      builder: (context, state) => const SplashScreen(),
+    ),
+    GoRoute(
+      path: '/welcome',
+      builder: (context, state) => const WelcomeScreen(),
+    ),
+    GoRoute(
+      path: '/login',
+      builder: (context, state) => const LoginScreen(),
+    ),
+    GoRoute(
+      path: '/register',
+      builder: (context, state) => const RegisterScreen(),
+    ),
+    GoRoute(
+      path: '/forgot-password',
+      builder: (context, state) => const ForgotPasswordScreen(),
+    ),
+    GoRoute(
+      path: '/complete-profile',
+      builder: (context, state) => const CompleteProfileScreen(),
+    ),
+    // Modal & Direct Action routes
+    GoRoute(
+      path: '/mood-checkin',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (context, state) {
+        final preselect = state.uri.queryParameters['preselect'];
+        return MoodCheckinScreen(preselectedMood: preselect);
+      },
+    ),
+    GoRoute(
+      path: '/mood-history',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (context, state) => const MoodHistoryScreen(),
+    ),
+    GoRoute(
+      path: '/wearable-scan',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (context, state) => const WearableScanScreen(),
+    ),
+    GoRoute(
+      path: '/digital-twin-details',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (context, state) => const DigitalTwinScreen(),
+    ),
+    GoRoute(
+      path: '/edit-profile',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (context, state) => const EditProfileScreen(),
+    ),
+    GoRoute(
+      path: '/video-checkin',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (context, state) => const VideoCheckinScreen(),
+    ),
+    GoRoute(
+      path: '/video-history',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (context, state) => const VideoCheckinHistoryScreen(),
+    ),
+    GoRoute(
+      path: '/video-detail/:id',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (context, state) {
+        final id = state.pathParameters['id'] ?? '';
+        return VideoCheckinDetailScreen(checkinId: id);
+      },
+    ),
+    GoRoute(
+      path: '/journals',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (context, state) => const JournalsListScreen(),
+    ),
+    GoRoute(
+      path: '/reframes',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (context, state) => const ReframesListScreen(),
+    ),
+    // Stateful Shell Route for 7 Website Navigation Tabs
+    StatefulShellRoute.indexedStack(
+      builder: (context, state, navigationShell) {
+        return MainShellScreen(navigationShell: navigationShell);
+      },
+      branches: [
+        // Tab 0: Home
+        StatefulShellBranch(
+          navigatorKey: shellNavigatorHome,
+          routes: [
+            GoRoute(
+              path: '/home',
+              builder: (context, state) => const HomeDashboardScreen(),
+            ),
+          ],
+        ),
+        // Tab 1: Mindy AI
+        StatefulShellBranch(
+          navigatorKey: shellNavigatorMindy,
+          routes: [
+            GoRoute(
+              path: '/mindy-chat',
+              builder: (context, state) => const MindyChatScreen(),
+            ),
+          ],
+        ),
+        // Tab 2: Digital Garden
+        StatefulShellBranch(
+          navigatorKey: shellNavigatorGarden,
+          routes: [
+            GoRoute(
+              path: '/garden',
+              builder: (context, state) => const DigitalGardenScreen(),
+            ),
+          ],
+        ),
+        // Tab 3: Activities
+        StatefulShellBranch(
+          navigatorKey: shellNavigatorActivities,
+          routes: [
+            GoRoute(
+              path: '/activities',
+              builder: (context, state) => const ActivitiesHubScreen(),
+            ),
+          ],
+        ),
+        // Tab 4: Health / Sensors
+        StatefulShellBranch(
+          navigatorKey: shellNavigatorWearable,
+          routes: [
+            GoRoute(
+              path: '/wearable',
+              builder: (context, state) => const WearableScanScreen(),
+            ),
+          ],
+        ),
+        // Tab 5: Progress / Insights
+        StatefulShellBranch(
+          navigatorKey: shellNavigatorInsights,
+          routes: [
+            GoRoute(
+              path: '/insights',
+              builder: (context, state) => const InsightsScreen(),
+            ),
+          ],
+        ),
+        // Tab 6: Profile
+        StatefulShellBranch(
+          navigatorKey: shellNavigatorProfile,
+          routes: [
+            GoRoute(
+              path: '/profile',
+              builder: (context, state) => const ProfileScreen(),
+            ),
+          ],
+        ),
+      ],
+    ),
+  ],
+  );
+}
+
+final appRouter = createAppRouter();
