@@ -68,12 +68,14 @@ class _Garden3DSceneWidgetState extends State<Garden3DSceneWidget>
   final DateTime _mountTime = DateTime.now();
   final GardenWebGLController _webGLController = GardenWebGLController();
   GardenCamera3D _camera = const GardenCamera3D();
+  Vec3? _zoomFocusTarget;
   final List<ProjectedHitTarget> _hitTargets = [];
 
   double _startScaleDistance = 10.2;
   Offset? _lastFocalPoint;
   Size? _lastSize;
   int _activePointers = 0;
+  bool _wasMultiTouch = false;
 
   String? _draggingKind;
   String? _draggingId;
@@ -85,10 +87,17 @@ class _Garden3DSceneWidgetState extends State<Garden3DSceneWidget>
   bool _rabbitActive = false;
   bool _koiActive = false;
   double _wateringAnimProgress = 0.0;
+  double _displayedVitality = 1.0;
+  double _fromVitality = 1.0;
+  double _targetVitality = 1.0;
+  DateTime? _vitalityTransitionStart;
 
   @override
   void initState() {
     super.initState();
+    _displayedVitality = widget.gardenState.flowerVitality.clamp(0.0, 1.0);
+    _fromVitality = _displayedVitality;
+    _targetVitality = _displayedVitality;
     _loopController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 60),
@@ -98,6 +107,12 @@ class _Garden3DSceneWidgetState extends State<Garden3DSceneWidget>
   @override
   void didUpdateWidget(covariant Garden3DSceneWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final nextVitality = widget.gardenState.flowerVitality.clamp(0.0, 1.0);
+    if ((nextVitality - _targetVitality).abs() > 0.001) {
+      _fromVitality = _displayedVitality;
+      _targetVitality = nextVitality;
+      _vitalityTransitionStart = DateTime.now();
+    }
     if (widget.wateringPlantId != null &&
         oldWidget.wateringPlantId != widget.wateringPlantId) {
       _wateringAnimProgress = 0.0;
@@ -142,6 +157,8 @@ class _Garden3DSceneWidgetState extends State<Garden3DSceneWidget>
   Map<String, dynamic> _buildWebGLStatePayload() {
     return {
       'weather': widget.gardenState.weather.name,
+      'wellbeingState': widget.gardenState.wellbeingState.name,
+      'flowerVitality': widget.gardenState.flowerVitality.clamp(0.0, 1.0),
       'plants': widget.gardenState.plants.map((p) {
         final idInfo = identifyPlant(p);
         return {
@@ -227,6 +244,25 @@ class _Garden3DSceneWidgetState extends State<Garden3DSceneWidget>
     }
   }
 
+  double _currentAnimatedVitality() {
+    if (_vitalityTransitionStart == null) {
+      _displayedVitality = _targetVitality;
+      return _displayedVitality;
+    }
+    const durationMs = 1200.0;
+    final elapsedMs =
+        DateTime.now().difference(_vitalityTransitionStart!).inMilliseconds;
+    final rawT = (elapsedMs / durationMs).clamp(0.0, 1.0);
+    final eased = Curves.easeInOutCubic.transform(rawT);
+    _displayedVitality =
+        _fromVitality + (_targetVitality - _fromVitality) * eased;
+    if (rawT >= 1.0) {
+      _vitalityTransitionStart = null;
+      _displayedVitality = _targetVitality;
+    }
+    return _displayedVitality;
+  }
+
   @override
   void dispose() {
     _loopController.dispose();
@@ -238,6 +274,7 @@ class _Garden3DSceneWidgetState extends State<Garden3DSceneWidget>
       _webGLController.resetCamera();
     }
     setState(() {
+      _zoomFocusTarget = null;
       _camera = const GardenCamera3D();
     });
   }
@@ -247,7 +284,14 @@ class _Garden3DSceneWidgetState extends State<Garden3DSceneWidget>
       _webGLController.zoom(delta);
     }
     setState(() {
-      _camera = _camera.copyWith(distance: _camera.distance + delta);
+      final nextDist = (_camera.distance + delta).clamp(3.6, 15.8);
+      Vec3 nextTarget = _camera.target;
+      if (delta < 0 && _zoomFocusTarget != null) {
+        nextTarget = _zoomFocusTarget!;
+      } else if (delta > 0 && nextDist > 12.0) {
+        nextTarget = Vec3.lerp(_camera.target, const Vec3(0, 0.35, -0.1), 0.25);
+      }
+      _camera = _camera.copyWith(distance: nextDist, target: nextTarget);
     });
   }
 
@@ -303,8 +347,19 @@ class _Garden3DSceneWidgetState extends State<Garden3DSceneWidget>
 
     final objectHit = _findObjectAt(pos, size);
     if (objectHit != null) {
+      final pct = _camera.screenToGardenPercent(pos, size);
+      if (pct != null) {
+        final w = GardenCamera3D.gardenPercentToWorld(pct.dx, pct.dy);
+        _zoomFocusTarget = Vec3(w.x, w.y + 0.42, w.z);
+      }
       _selectHitObject(objectHit);
       return;
+    }
+
+    final tapPct = _camera.screenToGardenPercent(pos, size);
+    if (tapPct != null) {
+      final w = GardenCamera3D.gardenPercentToWorld(tapPct.dx, tapPct.dy);
+      _zoomFocusTarget = Vec3(w.x, w.y + 0.35, w.z);
     }
 
     // Check ambient wildlife/pond interaction when tapping open meadow
@@ -400,6 +455,12 @@ class _Garden3DSceneWidgetState extends State<Garden3DSceneWidget>
   void _handleScaleStart(ScaleStartDetails details) {
     _startScaleDistance = _camera.distance;
     _lastFocalPoint = details.localFocalPoint;
+    _wasMultiTouch = details.pointerCount >= 2;
+    if (_wasMultiTouch) {
+      _draggingId = null;
+      _draggingKind = null;
+      return;
+    }
 
     if (widget.pendingPlacement != null &&
         details.pointerCount == 1 &&
@@ -464,22 +525,56 @@ class _Garden3DSceneWidgetState extends State<Garden3DSceneWidget>
     }
 
     setState(() {
-      if (details.scale != 1.0) {
+      if (details.pointerCount >= 2) {
+        _wasMultiTouch = true;
+      }
+      if (details.scale != 1.0 && (details.scale - 1.0).abs() > 0.02) {
+        final nextDist = (_startScaleDistance / details.scale).clamp(3.6, 15.8);
+        Vec3 nextTarget = _camera.target;
+        if (details.scale > 1.0 && _lastSize != null) {
+          final midPct = _camera.screenToGardenPercent(
+            details.localFocalPoint,
+            _lastSize!,
+          );
+          if (midPct != null) {
+            final w = GardenCamera3D.gardenPercentToWorld(midPct.dx, midPct.dy);
+            final focusVec = Vec3(w.x, w.y + 0.35, w.z);
+            _zoomFocusTarget = focusVec;
+            nextTarget = Vec3.lerp(_camera.target, focusVec, 0.22);
+          }
+        } else if (nextDist > 12.0) {
+          nextTarget = Vec3.lerp(_camera.target, const Vec3(0, 0.35, -0.1), 0.14);
+        }
         _camera = _camera.copyWith(
-          distance: _startScaleDistance / details.scale,
+          distance: nextDist,
+          target: nextTarget,
         );
-      } else if (_lastFocalPoint != null) {
+      } else if (_lastFocalPoint != null && !_wasMultiTouch ||
+          (details.pointerCount >= 2 && _lastFocalPoint != null)) {
         final delta = details.localFocalPoint - _lastFocalPoint!;
-        _camera = _camera.copyWith(
-          azimuth: _camera.azimuth - delta.dx * 0.0085,
-          elevation: _camera.elevation + delta.dy * 0.0065,
+        final panScale = _camera.distance * 0.00145;
+        final rightX = cos(_camera.azimuth);
+        final rightZ = -sin(_camera.azimuth);
+        final fwdX = -sin(_camera.azimuth);
+        final fwdZ = -cos(_camera.azimuth);
+        final nextX = (_camera.target.x + (rightX * delta.dx + fwdX * (-delta.dy)) * panScale)
+            .clamp(-5.5, 5.5);
+        final nextZ = (_camera.target.z + (rightZ * delta.dx + fwdZ * (-delta.dy)) * panScale)
+            .clamp(-5.5, 5.5);
+        final nextTarget = Vec3(
+          nextX,
+          GardenTerrainMath.heightAt(nextX, nextZ) + 0.35,
+          nextZ,
         );
+        _zoomFocusTarget = nextTarget;
+        _camera = _camera.copyWith(target: nextTarget);
       }
       _lastFocalPoint = details.localFocalPoint;
     });
   }
 
   void _handleScaleEnd(ScaleEndDetails details) {
+    _wasMultiTouch = false;
     _finishDragging();
   }
 
@@ -524,7 +619,7 @@ class _Garden3DSceneWidgetState extends State<Garden3DSceneWidget>
                     ? 'Drag Selected Object to Move'
                     : widget.isEditMode
                         ? 'Edit Mode • Drag Item or Orbit'
-                        : 'Drag to Orbit • Pinch to Zoom';
+                        : 'Drag to Pan • Pinch to Zoom';
 
     return SizedBox(
       height: viewportHeight,
@@ -705,6 +800,7 @@ class _Garden3DSceneWidgetState extends State<Garden3DSceneWidget>
                                   camera: _camera,
                                   timeSeconds: t,
                                   wateringProgress: _wateringAnimProgress,
+                                  flowerVitality: _currentAnimatedVitality(),
                                   selectedPlant: widget.selectedPlant,
                                   selectedDecoration: widget.selectedDecoration,
                                   wateringPlantId: widget.wateringPlantId,

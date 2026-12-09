@@ -220,7 +220,7 @@
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 0.96;
     renderer.outputEncoding = THREE.sRGBEncoding;
     host.insertBefore(renderer.domElement, labelsLayer);
 
@@ -250,11 +250,11 @@
     }
     applyCameraImmediate();
 
-    // Lighting setup
-    const hemiLight = new THREE.HemisphereLight(0xdff4ff, 0x3b6b3c, 0.78);
+    // Lighting setup (balanced natural sunlight without overexposed white glare)
+    const hemiLight = new THREE.HemisphereLight(0xd9f0ff, 0x356436, 0.66);
     scene.add(hemiLight);
 
-    const sunLight = new THREE.DirectionalLight(0xfff4d9, 1.55);
+    const sunLight = new THREE.DirectionalLight(0xffefc2, 1.05);
     sunLight.position.set(-7.5, 11.5, 5.5);
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.width = 2048;
@@ -269,7 +269,7 @@
     sunLight.shadow.bias = -0.0006;
     scene.add(sunLight);
 
-    const rimLight = new THREE.DirectionalLight(0xbce3ff, 0.38);
+    const rimLight = new THREE.DirectionalLight(0xbce3ff, 0.24);
     rimLight.position.set(8, 5, -9);
     scene.add(rimLight);
 
@@ -569,6 +569,8 @@
 
     const posAttr = terrainGeo.attributes.position;
     const colors = new Float32Array(posAttr.count * 3);
+    const wiltingColors = new Float32Array(posAttr.count * 3);
+    const dryColors = new Float32Array(posAttr.count * 3);
     const cGrassA = new THREE.Color(0x529b4a);
     const cGrassB = new THREE.Color(0x3f8443);
     const cClover = new THREE.Color(0x6bb85c);
@@ -576,7 +578,14 @@
     const cShore = new THREE.Color(0x7c715c);
     const cPondBed = new THREE.Color(0x325b60);
     const cOuterValley = new THREE.Color(0x4b7d57);
+    const cDryBrown = new THREE.Color(0x6e5035);
+    const cDustyTan = new THREE.Color(0x9a7b56);
+    const cMutedOchre = new THREE.Color(0x8a6d3b);
+    const cFadedKhaki = new THREE.Color(0x887a52);
+    const cFadedOlive = new THREE.Color(0x6b7445);
     const tmpCol = new THREE.Color();
+    const tmpWilt = new THREE.Color();
+    const tmpDry = new THREE.Color();
 
     for (let i = 0; i < posAttr.count; i++) {
       const x = posAttr.getX(i);
@@ -606,7 +615,41 @@
       colors[i * 3] = tmpCol.r;
       colors[i * 3 + 1] = tmpCol.g;
       colors[i * 3 + 2] = tmpCol.b;
+
+      tmpWilt.copy(tmpCol);
+      tmpDry.copy(tmpCol);
+      const isGrassArea = pm >= 1.65 && (pd >= 0.72 || pm <= 1.5);
+      if (isGrassArea && r <= 10.5) {
+        const patchA = 0.5 + 0.5 * Math.sin(x * 0.72 - z * 0.52) * Math.cos(z * 0.61 + x * 0.39);
+        const patchB = 0.5 + 0.5 * Math.cos(x * 1.25 + z * 0.95);
+        const edgeFade = r > 7.0 ? Math.max(0, 1 - (r - 7.0) / 3.5) : 1.0;
+
+        // Wilting: slightly faded green with subtle brown/olive patches
+        const wiltTone = patchA > 0.5 ? cFadedKhaki : cFadedOlive;
+        tmpWilt.lerp(wiltTone, edgeFade * (0.18 + patchA * 0.16));
+
+        // Severely Wilted: 75-85% predominantly dry brown with small olive-green variation
+        let severeTone = cDryBrown;
+        if (patchA > 0.82) {
+          severeTone = cFadedOlive; // limited remaining faded olive-green patches
+        } else if (patchA > 0.60) {
+          severeTone = cDustyTan;
+        } else if (patchA > 0.38) {
+          severeTone = cMutedOchre;
+        } else if (patchB > 0.52) {
+          severeTone = cFadedKhaki;
+        }
+        const dryWeight = edgeFade * (patchA > 0.82 ? 0.64 : (0.76 + patchB * 0.12));
+        tmpDry.lerp(severeTone, dryWeight);
+      }
+      wiltingColors[i * 3] = tmpWilt.r;
+      wiltingColors[i * 3 + 1] = tmpWilt.g;
+      wiltingColors[i * 3 + 2] = tmpWilt.b;
+      dryColors[i * 3] = tmpDry.r;
+      dryColors[i * 3 + 1] = tmpDry.g;
+      dryColors[i * 3 + 2] = tmpDry.b;
     }
+    const healthyTerrainColors = new Float32Array(colors);
     terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     terrainGeo.computeVertexNormals();
 
@@ -1144,10 +1187,63 @@
       group.add(soil);
     }
 
+    function computeMutedColor(hex) {
+      const c = new THREE.Color(hex);
+      const hsl = { h: 0, s: 0, l: 0 };
+      c.getHSL(hsl);
+      // Desaturate softly and keep natural botanical tones without turning black
+      return new THREE.Color().setHSL(
+        hsl.h,
+        Math.max(0.14, hsl.s * 0.34),
+        Math.max(0.26, Math.min(0.64, hsl.l * 0.80 + 0.03))
+      );
+    }
+
+    function witheredPetalColor(variation) {
+      const palette = [0x5c4033, 0x9c8265, 0x7b6352, 0x8f7245, 0xa8967d, 0x766e66];
+      const idx = Math.floor((variation * 17.3) % palette.length);
+      return new THREE.Color(palette[idx]);
+    }
+
+    function witheredLeafColor(variation) {
+      const palette = [0x665e3d, 0x6e5a44, 0x6d675b, 0x5c4d3a];
+      const idx = Math.floor((variation * 13.7) % palette.length);
+      return new THREE.Color(palette[idx]);
+    }
+
+    function hashString01(str) {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return ((h >>> 0) % 1000) / 1000;
+    }
+
     function createPlantMesh(plant) {
       const group = new THREE.Group();
       const st = plant.growthStage || 1;
       const hint = `${plant.name || ''} ${plant.variety || ''}`.toLowerCase();
+      const variation = hashString01(plant.id || `${plant.type}_${plant.x}_${plant.y}`);
+      const isFlowering =
+        plant.type === 'flower' || plant.type === 'sunflower' || plant.type === 'lavender';
+      const flowerRig = isFlowering
+        ? {
+            isFlower: true,
+            variation,
+            wiltFactor: 0.90 + variation * 0.20,
+            lerpSpeed: 0.030 + variation * 0.018,
+            phaseOffset: variation * Math.PI * 2,
+            stems: [],
+            heads: [],
+            petals: [],
+            leaves: [],
+            colorTargets: [],
+          }
+        : null;
+      if (flowerRig) {
+        group.userData.flowerRig = flowerRig;
+      }
 
       addSoilMound(group, 0.25);
 
@@ -1158,21 +1254,52 @@
       }
 
       if (st === 1) {
+        const stemMat = new THREE.MeshStandardMaterial({ color: 0x3ba84b, roughness: 0.7 });
+        const leafMat = new THREE.MeshStandardMaterial({ color: 0x5bd464, roughness: 0.65 });
+        const stemPivot = new THREE.Group();
         const stem = new THREE.Mesh(
           new THREE.CylinderGeometry(0.015, 0.024, 0.22, 6),
-          new THREE.MeshStandardMaterial({ color: 0x3ba84b, roughness: 0.7 })
+          stemMat
         );
         stem.position.y = 0.11;
-        group.add(stem);
+        stemPivot.add(stem);
+        group.add(stemPivot);
+        if (flowerRig) {
+          flowerRig.stems.push({ group: stemPivot, bendAmount: 0.56 });
+          flowerRig.colorTargets.push({
+            mat: stemMat,
+            vibrant: new THREE.Color(0x3ba84b),
+            muted: computeMutedColor(0x6d8c5a),
+            withered: witheredLeafColor(variation),
+          });
+          flowerRig.colorTargets.push({
+            mat: leafMat,
+            vibrant: new THREE.Color(0x5bd464),
+            muted: computeMutedColor(0x7d9968),
+            withered: witheredLeafColor(variation + 0.31),
+          });
+        }
         for (const s of [-1, 1]) {
           const leaf = new THREE.Mesh(
             new THREE.SphereGeometry(0.065, 8, 6),
-            new THREE.MeshStandardMaterial({ color: 0x5bd464, roughness: 0.65 })
+            leafMat
           );
           leaf.scale.set(1.4, 0.45, 0.85);
           leaf.position.set(s * 0.065, 0.22, 0);
           leaf.rotation.z = -s * 0.4;
-          group.add(leaf);
+          stemPivot.add(leaf);
+          if (flowerRig) {
+            flowerRig.leaves.push({
+              mesh: leaf,
+              baseRotX: 0,
+              baseRotZ: leaf.rotation.z,
+              basePosY: leaf.position.y,
+              baseScaleX: 1.4,
+              baseScaleY: 0.45,
+              baseScaleZ: 0.85,
+              droopSign: s,
+            });
+          }
         }
         return group;
       }
@@ -1181,6 +1308,18 @@
         const spikeCol = hint.includes('silver') ? 0xc4b5fd : (hint.includes('wild') ? 0x6d28d9 : 0x8b5cf6);
         const leafMat = new THREE.MeshStandardMaterial({ color: 0x5a8c69, roughness: 0.82 });
         const floretMat = new THREE.MeshStandardMaterial({ color: spikeCol, roughness: 0.55 });
+        flowerRig.colorTargets.push({
+          mat: leafMat,
+          vibrant: new THREE.Color(0x5a8c69),
+          muted: computeMutedColor(0x6e856d),
+          withered: witheredLeafColor(variation),
+        });
+        flowerRig.colorTargets.push({
+          mat: floretMat,
+          vibrant: new THREE.Color(spikeCol),
+          muted: computeMutedColor(spikeCol),
+          withered: witheredPetalColor(variation + 0.19),
+        });
         for (let b = 0; b < 10; b++) {
           const ba = (b / 10) * Math.PI * 2;
           const blade = new THREE.Mesh(new THREE.ConeGeometry(0.026, 0.28, 4), leafMat);
@@ -1188,26 +1327,52 @@
           blade.rotation.z = -Math.cos(ba) * 0.5;
           blade.rotation.x = Math.sin(ba) * 0.5;
           group.add(blade);
+          flowerRig.leaves.push({
+            mesh: blade,
+            baseRotX: blade.rotation.x,
+            baseRotZ: blade.rotation.z,
+            basePosY: blade.position.y,
+            baseScaleX: 1,
+            baseScaleY: 1,
+            baseScaleZ: 1,
+            droopSign: Math.cos(ba) >= 0 ? 1 : -1,
+          });
         }
         const stalkCount = st === 3 ? 9 : 5;
         for (let i = 0; i < stalkCount; i++) {
           const a = (i / stalkCount) * Math.PI * 2 + 0.3;
           const r = 0.04 + (i % 3) * 0.05;
           const h = 0.44 + (i % 2) * 0.12;
+          const stalkPivot = new THREE.Group();
+          stalkPivot.position.set(Math.cos(a) * r * 0.45, 0.04, Math.sin(a) * r * 0.45);
           const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.012, h, 5), leafMat);
-          stalk.position.set(Math.cos(a) * r, h * 0.5, Math.sin(a) * r);
+          stalk.position.set(Math.cos(a) * r * 0.55, h * 0.48, Math.sin(a) * r * 0.55);
           stalk.rotation.z = -Math.cos(a) * 0.14;
           stalk.rotation.x = Math.sin(a) * 0.14;
           stalk.castShadow = true;
-          group.add(stalk);
+          stalkPivot.add(stalk);
           const whorls = st === 3 ? 4 : 2;
           for (let w = 0; w < whorls; w++) {
             const fl = new THREE.Mesh(new THREE.DodecahedronGeometry(0.042 - w * 0.005, 0), floretMat);
             fl.scale.set(0.85, 1.35, 0.85);
-            fl.position.set(Math.cos(a) * (r + 0.03), h * 0.62 + w * 0.075, Math.sin(a) * (r + 0.03));
+            fl.position.set(Math.cos(a) * (r * 0.55 + 0.03), h * 0.58 + w * 0.075, Math.sin(a) * (r * 0.55 + 0.03));
             fl.castShadow = true;
-            group.add(fl);
+            stalkPivot.add(fl);
+            flowerRig.petals.push({
+              mesh: fl,
+              kind: 'whorl',
+              baseScaleX: 0.85,
+              baseScaleY: 1.35,
+              baseScaleZ: 0.85,
+            });
           }
+          group.add(stalkPivot);
+          flowerRig.heads.push({
+            group: stalkPivot,
+            baseRotX: 0,
+            baseRotZ: 0,
+            droopAmount: 0.82 + (i % 3) * 0.12,
+          });
         }
         return group;
       }
@@ -1215,6 +1380,21 @@
       if (plant.type === 'sunflower') {
         const petalCol = hint.includes('marigold') ? 0xfb923c : (hint.includes('zinnia') ? 0xf43f5e : 0xfacc15);
         const h = st === 3 ? 0.82 : 0.55;
+        const stemMat = new THREE.MeshStandardMaterial({ color: 0x2f8540, roughness: 0.78 });
+        const leafMat = new THREE.MeshStandardMaterial({ color: 0x3ca34d, roughness: 0.72 });
+        flowerRig.colorTargets.push({
+          mat: stemMat,
+          vibrant: new THREE.Color(0x2f8540),
+          muted: computeMutedColor(0x637d52),
+          withered: witheredLeafColor(variation),
+        });
+        flowerRig.colorTargets.push({
+          mat: leafMat,
+          vibrant: new THREE.Color(0x3ca34d),
+          muted: computeMutedColor(0x738c60),
+          withered: witheredLeafColor(variation + 0.23),
+        });
+        const stemPivot = new THREE.Group();
         const curve = new THREE.CatmullRomCurve3([
           new THREE.Vector3(0, 0.04, 0),
           new THREE.Vector3(0.04, h * 0.5, 0.02),
@@ -1222,41 +1402,82 @@
         ]);
         const stem = new THREE.Mesh(
           new THREE.TubeGeometry(curve, 8, 0.024, 6, false),
-          new THREE.MeshStandardMaterial({ color: 0x2f8540, roughness: 0.78 })
+          stemMat
         );
         stem.castShadow = true;
-        group.add(stem);
+        stemPivot.add(stem);
+        group.add(stemPivot);
+        flowerRig.stems.push({ group: stemPivot, bendAmount: 0.62 });
         for (let l = 0; l < 2; l++) {
           const lf = new THREE.Mesh(
             new THREE.SphereGeometry(0.11, 7, 5),
-            new THREE.MeshStandardMaterial({ color: 0x3ca34d, roughness: 0.72 })
+            leafMat
           );
           lf.scale.set(1.4, 0.18, 0.85);
           lf.position.set(l === 0 ? -0.11 : 0.12, h * (0.38 + l * 0.22), 0);
           lf.rotation.z = l === 0 ? 0.35 : -0.35;
-          group.add(lf);
+          stemPivot.add(lf);
+          flowerRig.leaves.push({
+            mesh: lf,
+            baseRotX: 0,
+            baseRotZ: lf.rotation.z,
+            basePosY: lf.position.y,
+            baseScaleX: 1.4,
+            baseScaleY: 0.18,
+            baseScaleZ: 0.85,
+            droopSign: l === 0 ? 1 : -1,
+          });
         }
         const head = new THREE.Group();
         head.position.set(0.02, h, 0.06);
         head.rotation.x = -0.35;
+        const discMat = new THREE.MeshStandardMaterial({ color: 0x452613, roughness: 0.92 });
         const disc = new THREE.Mesh(
           new THREE.CylinderGeometry(0.11, 0.09, 0.05, 14),
-          new THREE.MeshStandardMaterial({ color: 0x452613, roughness: 0.92 })
+          discMat
         );
         disc.rotation.x = Math.PI / 2;
         disc.castShadow = true;
         head.add(disc);
         const pMat = new THREE.MeshStandardMaterial({ color: petalCol, roughness: 0.5, side: THREE.DoubleSide });
+        flowerRig.colorTargets.push({
+          mat: discMat,
+          vibrant: new THREE.Color(0x452613),
+          muted: new THREE.Color(0x4f3524),
+          withered: new THREE.Color(0x3b291d),
+        });
+        flowerRig.colorTargets.push({
+          mat: pMat,
+          vibrant: new THREE.Color(petalCol),
+          muted: computeMutedColor(petalCol),
+          withered: witheredPetalColor(variation + 0.41),
+        });
         const pCount = st === 3 ? 16 : 8;
         for (let p = 0; p < pCount; p++) {
           const pa = (p / pCount) * Math.PI * 2;
+          const petPivot = new THREE.Group();
+          petPivot.position.set(Math.cos(pa) * 0.095, Math.sin(pa) * 0.095, 0.01);
+          petPivot.rotation.z = pa - Math.PI / 2;
           const pet = new THREE.Mesh(new THREE.PlaneGeometry(0.052, 0.13), pMat);
-          pet.position.set(Math.cos(pa) * 0.13, Math.sin(pa) * 0.13, 0.01);
-          pet.rotation.z = pa - Math.PI / 2;
+          pet.position.set(0, 0.045, 0);
           pet.rotation.x = 0.25;
-          head.add(pet);
+          petPivot.add(pet);
+          head.add(petPivot);
+          flowerRig.petals.push({
+            mesh: petPivot,
+            kind: 'sunflower',
+            baseRotX: 0,
+            foldAngle: 1.38,
+            crumpleSeed: (p % 5) * 0.45 - 0.9,
+          });
         }
-        group.add(head);
+        stemPivot.add(head);
+        flowerRig.heads.push({
+          group: head,
+          baseRotX: head.rotation.x,
+          baseRotZ: 0,
+          droopAmount: 1.55,
+        });
         return group;
       }
 
@@ -1285,23 +1506,52 @@
 
       // Default / PlantType.flower (Pastel Cosmos / White Daisy / Soft Peony)
       const petalCol = hint.includes('daisy') ? 0xfafaf9 : (hint.includes('peony') ? 0xf43f5e : 0xec4899);
-      addFoliageCloud(group, 0, 0.12, 0, 0.28, 4, MAT.greenCanopy, 2100, 0x226832);
+      const foliageMat = new THREE.MeshStandardMaterial({ color: 0x226832, roughness: 0.85 });
+      addFoliageCloud(group, 0, 0.12, 0, 0.28, 4, foliageMat, 2100, 0x226832);
       const stems = st === 3 ? 4 : 2;
       const stemMat = new THREE.MeshStandardMaterial({ color: 0x228b40, roughness: 0.75 });
       const petMat = new THREE.MeshStandardMaterial({ color: petalCol, roughness: 0.48, side: THREE.DoubleSide });
       const centerMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.5 });
+
+      flowerRig.colorTargets.push({
+        mat: foliageMat,
+        vibrant: new THREE.Color(0x226832),
+        muted: computeMutedColor(0x687b5e),
+        withered: witheredLeafColor(variation + 0.11),
+      });
+      flowerRig.colorTargets.push({
+        mat: stemMat,
+        vibrant: new THREE.Color(0x228b40),
+        muted: computeMutedColor(0x5d7a55),
+        withered: witheredLeafColor(variation + 0.47),
+      });
+      flowerRig.colorTargets.push({
+        mat: petMat,
+        vibrant: new THREE.Color(petalCol),
+        muted: computeMutedColor(petalCol),
+        withered: witheredPetalColor(variation + 0.63),
+      });
+      flowerRig.colorTargets.push({
+        mat: centerMat,
+        vibrant: new THREE.Color(0xfacc15),
+        muted: computeMutedColor(0xd9b86c),
+        withered: new THREE.Color(0x5a422b),
+      });
 
       for (let s = 0; s < stems; s++) {
         const sa = (s / stems) * Math.PI * 2 + 0.5;
         const topX = Math.cos(sa) * 0.14;
         const topZ = Math.sin(sa) * 0.14;
         const topY = 0.42 + (s % 2) * 0.1;
+        const stemPivot = new THREE.Group();
         const crv = new THREE.CatmullRomCurve3([
           new THREE.Vector3(0, 0.04, 0),
           new THREE.Vector3(topX * 0.5, topY * 0.55, topZ * 0.5),
           new THREE.Vector3(topX, topY, topZ)
         ]);
-        group.add(new THREE.Mesh(new THREE.TubeGeometry(crv, 6, 0.011, 5, false), stemMat));
+        stemPivot.add(new THREE.Mesh(new THREE.TubeGeometry(crv, 6, 0.011, 5, false), stemMat));
+        group.add(stemPivot);
+        flowerRig.stems.push({ group: stemPivot, bendAmount: 0.54 + (s % 2) * 0.14 });
 
         const bloom = new THREE.Group();
         bloom.position.set(topX, topY, topZ);
@@ -1310,14 +1560,30 @@
         const petals = hint.includes('peony') ? 10 : 7;
         for (let p = 0; p < petals; p++) {
           const pa = (p / petals) * Math.PI * 2;
+          const petPivot = new THREE.Group();
+          petPivot.position.set(Math.cos(pa) * 0.036, 0.01, Math.sin(pa) * 0.036);
+          petPivot.rotation.y = -pa;
           const pet = new THREE.Mesh(new THREE.CircleGeometry(0.056, 8), petMat);
-          pet.position.set(Math.cos(pa) * 0.068, 0.015, Math.sin(pa) * 0.068);
+          pet.position.set(0.034, 0.005, 0);
           pet.rotation.x = -Math.PI / 2 + 0.35;
-          pet.rotation.z = pa;
           pet.castShadow = true;
-          bloom.add(pet);
+          petPivot.add(pet);
+          bloom.add(petPivot);
+          flowerRig.petals.push({
+            mesh: petPivot,
+            kind: 'flower',
+            baseRotZ: 0,
+            foldAngle: 1.32,
+            crumpleSeed: (p % 5) * 0.45 - 0.9,
+          });
         }
-        group.add(bloom);
+        stemPivot.add(bloom);
+        flowerRig.heads.push({
+          group: bloom,
+          baseRotX: bloom.rotation.x,
+          baseRotZ: 0,
+          droopAmount: 1.45 + (s % 2) * 0.16,
+        });
       }
       return group;
     }
@@ -1509,11 +1775,13 @@
     const userObjectsGroup = new THREE.Group();
     scene.add(userObjectsGroup);
 
-    const objectMap = new Map(); // id -> { group, kind, data, signature }
+    const objectMap = new Map(); // id -> { group, kind, data, signature, currentVitality }
+    let targetFlowerVitality = 1.0;
     let latestState = {
       plants: [],
       decorations: [],
       weather: 'sunny',
+      flowerVitality: 1.0,
       selectedId: null,
       isEditMode: false,
       isMoveToolActive: false,
@@ -1548,6 +1816,8 @@
     scene.add(pendingRingMesh);
 
     function applyWeather(w) {
+      renderer.toneMappingExposure = w === 'sunny' ? 0.95 : 1.02;
+      rimLight.intensity = w === 'sunny' ? 0.24 : 0.34;
       if (w === 'evening') {
         skyUniforms.topColor.value.setHex(0x0b1026);
         skyUniforms.horizonColor.value.setHex(0x3a2c6b);
@@ -1588,14 +1858,16 @@
         waterUniforms.uSkyColor.value.setHex(0xcbd5e1);
         particleMat.color.setHex(0xfef9c3); particleMat.size = 0.075;
       } else {
-        skyUniforms.topColor.value.setHex(0x4b94e8);
-        skyUniforms.horizonColor.value.setHex(0xd6f2eb);
-        skyUniforms.bottomColor.value.setHex(0x6da370);
-        skyUniforms.sunColor.value.setHex(0xfff1be);
-        scene.fog.color.setHex(0xcbe8dc);
-        scene.fog.density = 0.021;
-        hemiLight.color.setHex(0xdff4ff); hemiLight.groundColor.setHex(0x497b42); hemiLight.intensity = 0.8;
-        sunLight.color.setHex(0xfff4d9); sunLight.intensity = 1.55; sunLight.position.set(-7.5, 11.5, 5.5);
+        renderer.toneMappingExposure = 0.95;
+        skyUniforms.topColor.value.setHex(0x3f88df);
+        skyUniforms.horizonColor.value.setHex(0xcbeae2);
+        skyUniforms.bottomColor.value.setHex(0x5c9661);
+        skyUniforms.sunColor.value.setHex(0xffecb3);
+        scene.fog.color.setHex(0xc2e2d4);
+        scene.fog.density = 0.019;
+        hemiLight.color.setHex(0xd9f0ff); hemiLight.groundColor.setHex(0x3a6b38); hemiLight.intensity = 0.66;
+        sunLight.color.setHex(0xffefc2); sunLight.intensity = 1.05; sunLight.position.set(-7.5, 11.5, 5.5);
+        rimLight.intensity = 0.24;
         waterUniforms.uDeepColor.value.setHex(0x0b586e);
         waterUniforms.uShallowColor.value.setHex(0x47c2c9);
         waterUniforms.uSkyColor.value.setHex(0xcbeafa);
@@ -1614,6 +1886,9 @@
 
     function syncObjects(state) {
       latestState = state || latestState;
+      if (typeof latestState.flowerVitality === 'number') {
+        targetFlowerVitality = Math.max(0, Math.min(1, latestState.flowerVitality));
+      }
       applyWeather(latestState.weather || 'sunny');
 
       const activeIds = new Set();
@@ -1627,7 +1902,13 @@
           const grp = createPlantMesh(p);
           tagMeshes(grp, 'plant', p.id);
           userObjectsGroup.add(grp);
-          entry = { group: grp, kind: 'plant', data: p, signature: sig };
+          entry = {
+            group: grp,
+            kind: 'plant',
+            data: p,
+            signature: sig,
+            currentVitality: targetFlowerVitality,
+          };
           objectMap.set(p.id, entry);
         } else {
           entry.data = p;
@@ -1715,7 +1996,26 @@
     const pointerNdc = new THREE.Vector2();
     const activePointers = new Map();
     let pinchStartDist = 0;
+    let pinchLastDist = 0;
+    let pinchLastMid = null;
+    let pinchActive = false;
     let camStartDist = 10.6;
+    const defaultCamTarget = new THREE.Vector3(0.2, 0.58, 0.25);
+    let zoomFocusTarget = null;
+    let pinchFocusTarget = null;
+
+    function panCameraByScreenDelta(dx, dy) {
+      const panScale = camState.distance * 0.00145;
+      const rightX = Math.cos(camState.azimuth);
+      const rightZ = -Math.sin(camState.azimuth);
+      const fwdX = -Math.sin(camState.azimuth);
+      const fwdZ = -Math.cos(camState.azimuth);
+      const nextX = Math.max(-5.5, Math.min(5.5, camState.goalTarget.x + (rightX * dx + fwdX * (-dy)) * panScale));
+      const nextZ = Math.max(-5.5, Math.min(5.5, camState.goalTarget.z + (rightZ * dx + fwdZ * (-dy)) * panScale));
+      const nextY = terrainHeight(nextX, nextZ) + 0.48;
+      camState.goalTarget.set(nextX, nextY, nextZ);
+      zoomFocusTarget = camState.goalTarget.clone();
+    }
     let downPos = null;
     let downTime = 0;
     let totalDragDist = 0;
@@ -1794,7 +2094,18 @@
       if (activePointers.size === 2) {
         const pts = Array.from(activePointers.values());
         pinchStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        pinchLastDist = pinchStartDist;
         camStartDist = camState.goalDistance;
+        const midX = (pts[0].x + pts[1].x) * 0.5;
+        const midY = (pts[0].y + pts[1].y) * 0.5;
+        pinchLastMid = { x: midX, y: midY };
+        pinchActive = true;
+        downPos = null;
+        const midPt = pickTerrain(midX, midY);
+        if (midPt && Math.abs(midPt.x) <= 6.0 && Math.abs(midPt.z) <= 6.0) {
+          pinchFocusTarget = new THREE.Vector3(midPt.x, midPt.y + 0.35, midPt.z);
+          zoomFocusTarget = pinchFocusTarget.clone();
+        }
         draggingEntry = null;
         draggingPending = false;
         return;
@@ -1837,11 +2148,31 @@
       if (activePointers.size === 2) {
         const pts = Array.from(activePointers.values());
         const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-        if (pinchStartDist > 0) {
-          camState.goalDistance = Math.max(5.5, Math.min(18.0, camStartDist * (pinchStartDist / dist)));
+        const midX = (pts[0].x + pts[1].x) * 0.5;
+        const midY = (pts[0].y + pts[1].y) * 0.5;
+        const distDelta = Math.abs(dist - pinchLastDist);
+        if (pinchLastMid) {
+          const midDx = midX - pinchLastMid.x;
+          const midDy = midY - pinchLastMid.y;
+          if (Math.hypot(midDx, midDy) > 1.2 && distDelta < 3.5) {
+            panCameraByScreenDelta(midDx, midDy);
+          }
         }
+        if (pinchStartDist > 0 && dist > 1 && distDelta >= 2.0) {
+          const nextDist = Math.max(3.6, Math.min(18.0, camStartDist * (pinchStartDist / dist)));
+          if (nextDist < camState.goalDistance && pinchFocusTarget) {
+            camState.goalTarget.lerp(pinchFocusTarget, 0.20);
+          } else if (nextDist > 12.0) {
+            camState.goalTarget.lerp(defaultCamTarget, 0.12);
+          }
+          camState.goalDistance = nextDist;
+        }
+        pinchLastDist = dist;
+        pinchLastMid = { x: midX, y: midY };
         return;
       }
+
+      if (pinchActive) return;
 
       const dx = e.clientX - prev.x;
       const dy = e.clientY - prev.y;
@@ -1856,13 +2187,27 @@
         return;
       }
 
-      camState.goalAzimuth -= dx * 0.007;
-      camState.goalElevation = Math.max(0.20, Math.min(1.12, camState.goalElevation + dy * 0.0055));
+      // Desktop right-drag or Shift+drag orbits; normal one-finger/mouse drag pans across the garden
+      if ((e.buttons & 2) !== 0 || e.shiftKey) {
+        camState.goalAzimuth -= dx * 0.007;
+        camState.goalElevation = Math.max(0.20, Math.min(1.12, camState.goalElevation + dy * 0.0055));
+      } else {
+        panCameraByScreenDelta(dx, dy);
+      }
     });
 
     function endPointer(e) {
       activePointers.delete(e.pointerId);
       if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+
+      if (pinchActive) {
+        if (activePointers.size === 0) {
+          pinchActive = false;
+          pinchLastMid = null;
+        }
+        downPos = null;
+        return;
+      }
 
       if (draggingPending) {
         draggingPending = false;
@@ -1893,8 +2238,20 @@
         }
         const hit = pickObject(e.clientX, e.clientY);
         if (hit) {
+          const hitObj = objectMap.get(hit.id);
+          if (hitObj) {
+            zoomFocusTarget = new THREE.Vector3(
+              hitObj.group.position.x,
+              hitObj.group.position.y + 0.42,
+              hitObj.group.position.z
+            );
+          }
           emitToFlutter({ type: 'select', kind: hit.kind, id: hit.id });
         } else {
+          const pt = pickTerrain(e.clientX, e.clientY);
+          if (pt && Math.abs(pt.x) <= 6.0 && Math.abs(pt.z) <= 6.0) {
+            zoomFocusTarget = new THREE.Vector3(pt.x, pt.y + 0.35, pt.z);
+          }
           if (latestState.selectedId) {
             emitToFlutter({ type: 'clearSelection' });
           }
@@ -1906,9 +2263,23 @@
 
     renderer.domElement.addEventListener('pointerup', endPointer);
     renderer.domElement.addEventListener('pointercancel', endPointer);
+    renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
     renderer.domElement.addEventListener('wheel', (e) => {
       e.preventDefault();
-      camState.goalDistance = Math.max(5.5, Math.min(18.0, camState.goalDistance + e.deltaY * 0.008));
+      if (e.deltaY < 0) {
+        if (!zoomFocusTarget) {
+          const pt = pickTerrain(e.clientX, e.clientY);
+          if (pt && Math.abs(pt.x) <= 6.0 && Math.abs(pt.z) <= 6.0) {
+            zoomFocusTarget = new THREE.Vector3(pt.x, pt.y + 0.35, pt.z);
+          }
+        }
+        if (zoomFocusTarget) {
+          camState.goalTarget.lerp(zoomFocusTarget, 0.32);
+        }
+      } else if (camState.goalDistance > 12.0) {
+        camState.goalTarget.lerp(defaultCamTarget, 0.14);
+      }
+      camState.goalDistance = Math.max(3.6, Math.min(18.0, camState.goalDistance + e.deltaY * 0.008));
     }, { passive: false });
 
     // -------------------------------------------------------------
@@ -1991,6 +2362,13 @@
     }
 
     const clock = new THREE.Clock();
+    let currentWiltGrass = 0.0;
+    let currentSevereGrass = 0.0;
+    let lastGrassKey = '';
+    const healthyTuftTint = new THREE.Color(0xffffff);
+    const wiltingTuftTint = new THREE.Color(0xdad4ad);
+    const dryTuftTint = new THREE.Color(0x9b7e58);
+
     function animate() {
       requestAnimationFrame(animate);
       const t = clock.getElapsedTime();
@@ -2011,6 +2389,26 @@
       koiGroup.rotation.y = Math.atan2(-Math.sin(koiAngle) * 0.62, Math.cos(koiAngle * 1.2) * 0.44 * 1.2);
       koiTail.rotation.y = Math.sin(t * 7.5) * 0.35;
 
+      // Grass appearance: Healthy green (Flourishing/Balanced), subtle faded patches (Wilting), predominantly dry brown (Severely Wilted)
+      const targetWiltGrass = Math.max(0, Math.min(1, (0.52 - targetFlowerVitality) / 0.24));
+      const targetSevereGrass = Math.max(0, Math.min(1, (0.24 - targetFlowerVitality) / 0.20));
+      currentWiltGrass += (targetWiltGrass - currentWiltGrass) * 0.045;
+      currentSevereGrass += (targetSevereGrass - currentSevereGrass) * 0.045;
+      const grassKey = `${currentWiltGrass.toFixed(3)}_${currentSevereGrass.toFixed(3)}`;
+      if (grassKey !== lastGrassKey) {
+        lastGrassKey = grassKey;
+        const cAttr = terrainGeo.attributes.color;
+        const arr = cAttr.array;
+        const w = currentWiltGrass;
+        const s = currentSevereGrass;
+        for (let i = 0; i < arr.length; i++) {
+          const wilted = healthyTerrainColors[i] * (1.0 - w) + wiltingColors[i] * w;
+          arr[i] = wilted * (1.0 - s) + dryColors[i] * s;
+        }
+        cAttr.needsUpdate = true;
+        bladeMat.color.copy(healthyTuftTint).lerp(wiltingTuftTint, w).lerp(dryTuftTint, s);
+      }
+
       // Gentle breeze sway on instanced grass & plants
       for (let i = 0; i < placedBlades; i += 3) {
         const m = grassMeta[i];
@@ -2025,7 +2423,78 @@
 
       for (const entry of objectMap.values()) {
         if (entry.kind === 'plant') {
-          entry.group.rotation.z = Math.sin(t * 1.4 + entry.group.position.x) * 0.025;
+          const rig = entry.group.userData.flowerRig;
+          if (rig && rig.isFlower) {
+            if (typeof entry.currentVitality !== 'number') {
+              entry.currentVitality = targetFlowerVitality;
+            }
+            entry.currentVitality += (targetFlowerVitality - entry.currentVitality) * rig.lerpSpeed;
+            const localWilt = Math.max(0, Math.min(1, (1.0 - entry.currentVitality) * rig.wiltFactor));
+            // Extreme withered factor activates ONLY in Severely Wilted (< 0.24 vitality)
+            const severeWither = Math.max(0, Math.min(1, (0.24 - entry.currentVitality) / 0.22));
+
+            // Slow gentle breeze & bloom breathing; almost completely still in Severely Wilted
+            const swaySpeed = (1.75 - 1.35 * localWilt) * (1.0 - 0.55 * severeWither);
+            const swayAmp = 0.032 * (1.0 - 0.72 * localWilt) * (1.0 - 0.88 * severeWither);
+            entry.group.rotation.z = Math.sin(t * swaySpeed + rig.phaseOffset) * swayAmp;
+
+            const breath = Math.sin(t * (2.1 - 1.4 * localWilt) + rig.phaseOffset) *
+              (0.055 * (1.0 - localWilt)) * (1.0 - severeWither);
+
+            for (const st of rig.stems) {
+              st.group.rotation.x = localWilt * st.bendAmount + severeWither * 0.46;
+              st.group.rotation.z = (localWilt + severeWither * 0.4) * (rig.variation - 0.5) * 0.28;
+            }
+            for (const h of rig.heads) {
+              h.group.rotation.x = h.baseRotX + localWilt * h.droopAmount + severeWither * 0.75 + breath * 0.45;
+              h.group.rotation.z = h.baseRotZ + (localWilt + severeWither * 0.35) * (rig.variation - 0.5) * 0.26;
+            }
+            for (const p of rig.petals) {
+              if (p.kind === 'sunflower') {
+                p.mesh.rotation.x = p.baseRotX + localWilt * p.foldAngle + severeWither * 0.65 - breath;
+                p.mesh.rotation.y = severeWither * (p.crumpleSeed || 0) * 0.32;
+                p.mesh.scale.set(
+                  1.0 - severeWither * 0.42,
+                  1.0 - severeWither * 0.16,
+                  1.0 - severeWither * 0.28
+                );
+              } else if (p.kind === 'flower') {
+                p.mesh.rotation.z = p.baseRotZ + localWilt * p.foldAngle + severeWither * 0.68 - breath;
+                p.mesh.rotation.x = severeWither * (p.crumpleSeed || 0) * 0.30;
+                p.mesh.scale.set(
+                  1.0 - severeWither * 0.22,
+                  1.0 - severeWither * 0.40,
+                  1.0 - severeWither * 0.35
+                );
+              } else if (p.kind === 'whorl') {
+                const ws = 1.0 - localWilt * 0.42 - severeWither * 0.24;
+                p.mesh.scale.set(
+                  p.baseScaleX * ws,
+                  p.baseScaleY * (1.0 - localWilt * 0.28 - severeWither * 0.20),
+                  p.baseScaleZ * ws
+                );
+              }
+            }
+            for (const lf of rig.leaves) {
+              lf.mesh.rotation.z = lf.baseRotZ + lf.droopSign * (localWilt * 0.68 + severeWither * 0.62);
+              lf.mesh.position.y = lf.basePosY - localWilt * 0.052 - severeWither * 0.045;
+              if (typeof lf.baseScaleX === 'number') {
+                lf.mesh.scale.set(
+                  lf.baseScaleX * (1.0 - severeWither * 0.28),
+                  lf.baseScaleY,
+                  lf.baseScaleZ * (1.0 - severeWither * 0.35)
+                );
+              }
+            }
+            for (const ct of rig.colorTargets) {
+              ct.mat.color.copy(ct.vibrant).lerp(ct.muted, localWilt);
+              if (severeWither > 0.001 && ct.withered) {
+                ct.mat.color.lerp(ct.withered, severeWither);
+              }
+            }
+          } else {
+            entry.group.rotation.z = Math.sin(t * 1.4 + entry.group.position.x) * 0.025;
+          }
         }
       }
 
@@ -2100,17 +2569,26 @@
       focus: function (xPct, yPct) {
         const w = percentToWorld(xPct, yPct);
         const y = terrainHeight(w.x, w.z);
-        camState.goalTarget.set(w.x * 0.65, y + 0.42, w.z * 0.65);
-        camState.goalDistance = Math.min(camState.goalDistance, 8.6);
+        camState.goalTarget.set(w.x, y + 0.42, w.z);
+        zoomFocusTarget = camState.goalTarget.clone();
+        camState.goalDistance = Math.min(camState.goalDistance, 8.2);
       },
       zoom: function (delta) {
-        camState.goalDistance = Math.max(5.5, Math.min(18.0, camState.goalDistance + delta));
+        const nextDist = Math.max(3.6, Math.min(18.0, camState.goalDistance + delta));
+        if (delta < 0 && zoomFocusTarget) {
+          camState.goalTarget.copy(zoomFocusTarget);
+        } else if (delta > 0 && nextDist > 12.0) {
+          camState.goalTarget.lerp(defaultCamTarget, 0.22);
+        }
+        camState.goalDistance = nextDist;
       },
       resetCamera: function () {
+        zoomFocusTarget = null;
+        pinchFocusTarget = null;
         camState.goalAzimuth = -0.44;
         camState.goalElevation = 0.28;
         camState.goalDistance = 10.2;
-        camState.goalTarget.set(0.2, 0.58, 0.25);
+        camState.goalTarget.copy(defaultCamTarget);
       }
     };
 

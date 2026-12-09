@@ -1,5 +1,7 @@
 import 'dart:math';
+import '../features/digital_twin/domain/digital_twin_model.dart';
 import '../features/garden/domain/garden_models.dart';
+import '../features/mood_tracking/domain/mood_entry_model.dart';
 import '../services/firebase/firestore_service.dart';
 
 class GardenRepository {
@@ -389,6 +391,29 @@ class GardenRepository {
       lifetimeGardenXP: state.lifetimeGardenXP + xp,
       dailyXpEarned: state.dailyXpToday + xp,
       dailyXpDate: todayKey,
+    );
+    await saveGardenState(updatedState);
+    return updatedState;
+  }
+
+  /// Computes and persists the adaptive flower wellbeing state for [userId].
+  Future<DigitalGardenState> syncWellbeingState(
+    String userId, {
+    required List<MoodEntry> moods,
+    DigitalTwinModel? twin,
+    int activityCount = 0,
+  }) async {
+    final state = await getGardenState(userId);
+    final snapshot = GardenWellbeingCalculator.calculate(
+      moods: moods,
+      twin: twin,
+      activityCount: activityCount,
+      previousSmoothedScore: state.wellbeingScore,
+    );
+    final updatedState = state.copyWith(
+      wellbeingState: snapshot.state,
+      wellbeingScore: snapshot.score,
+      flowerVitality: snapshot.vitality,
     );
     await saveGardenState(updatedState);
     return updatedState;

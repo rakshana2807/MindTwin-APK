@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,6 +11,7 @@ import '../features/authentication/presentation/screens/register_screen.dart';
 import '../features/authentication/presentation/screens/splash_screen.dart';
 import '../features/authentication/presentation/screens/welcome_screen.dart';
 import '../features/digital_twin/presentation/screens/digital_twin_screen.dart';
+import '../features/garden/presentation/screens/debug_garden_web_preview.dart';
 import '../features/garden/presentation/screens/digital_garden_screen.dart';
 import '../features/activities/presentation/screens/activities_hub_screen.dart';
 import '../features/activities/presentation/screens/journals_list_screen.dart';
@@ -83,6 +85,9 @@ GoRouter createAppRouter({
         ? null
         : (context, state) {
             final loc = state.matchedLocation;
+            if (kDebugMode && kIsWeb && loc == '/garden-preview') {
+              return null;
+            }
             final authState = readAuthState();
 
             if (authState.isLoading || authState.hasError) {
@@ -137,6 +142,11 @@ GoRouter createAppRouter({
       path: '/complete-profile',
       builder: (context, state) => const CompleteProfileScreen(),
     ),
+    if (kDebugMode && kIsWeb)
+      GoRoute(
+        path: '/garden-preview',
+        builder: (context, state) => const DebugGardenWebPreview(),
+      ),
     // Modal & Direct Action routes
     GoRoute(
       path: '/mood-checkin',

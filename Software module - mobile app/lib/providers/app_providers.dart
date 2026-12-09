@@ -679,17 +679,28 @@ final StateNotifierProvider<MoodController, List<MoodEntry>> moodEntriesProvider
   ref.watch(sessionEpochProvider);
   final repo = ref.read(moodRepositoryProvider);
   final uid = ref.watch(currentUserIdProvider);
-  return MoodController(
+  late final MoodController controller;
+  controller = MoodController(
     repo,
     uid,
     onMoodChanged: (String? latestMood) async {
       // insightsReportProvider & moodAnalyticsProvider watch moodEntriesProvider directly.
+      await ref.read(digitalTwinProvider.notifier).refresh();
       if (latestMood != null) {
         await ref.read(gardenStateProvider.notifier).recordMoodCheckIn(latestMood);
       }
-      await ref.read(digitalTwinProvider.notifier).refresh();
+      final moods = controller.currentMoods;
+      final twin = ref.read(digitalTwinProvider).valueOrNull;
+      final activityCount =
+          ref.read(activityHistoryProvider).valueOrNull?.length ?? 0;
+      await ref.read(gardenStateProvider.notifier).syncWithWellbeing(
+            moods: moods,
+            twin: twin,
+            activityCount: activityCount,
+          );
     },
   );
+  return controller;
 });
 
 class MoodController extends StateNotifier<List<MoodEntry>> {
@@ -697,6 +708,8 @@ class MoodController extends StateNotifier<List<MoodEntry>> {
   final String _userId;
   final Future<void> Function(String? mood)? _onMoodChanged;
   StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
+
+  List<MoodEntry> get currentMoods => state;
 
   MoodController(
     this._repo,
@@ -920,7 +933,21 @@ class GardenNotifier extends StateNotifier<AsyncValue<DigitalGardenState>> {
 
   Future<void> loadGarden() async {
     try {
-      final garden = await _repo.getGardenState(_userId);
+      var garden = await _repo.getGardenState(_userId);
+      final moods = await FirestoreService.getMoodEntries(_userId);
+      if (moods.isNotEmpty) {
+        final snapshot = GardenWellbeingCalculator.calculate(moods: moods);
+        if (snapshot.state != garden.wellbeingState ||
+            (snapshot.score - garden.wellbeingScore).abs() > 0.01 ||
+            (snapshot.vitality - garden.flowerVitality).abs() > 0.001) {
+          garden = garden.copyWith(
+            wellbeingState: snapshot.state,
+            wellbeingScore: snapshot.score,
+            flowerVitality: snapshot.vitality,
+          );
+          await _repo.saveGardenState(garden);
+        }
+      }
       if (mounted) state = AsyncValue.data(garden);
     } catch (e, st) {
       if (mounted) state = AsyncValue.error(e, st);
@@ -1115,6 +1142,24 @@ class GardenNotifier extends StateNotifier<AsyncValue<DigitalGardenState>> {
       );
       if (mounted) state = AsyncValue.data(updated);
       _onProgressChanged?.call();
+    } catch (_) {}
+  }
+
+  /// Synchronizes the Digital Garden's adaptive flower wellbeing state with
+  /// the latest mood check-in history and Digital Twin profile.
+  Future<void> syncWithWellbeing({
+    required List<MoodEntry> moods,
+    DigitalTwinModel? twin,
+    int activityCount = 0,
+  }) async {
+    try {
+      final updated = await _repo.syncWellbeingState(
+        _userId,
+        moods: moods,
+        twin: twin,
+        activityCount: activityCount,
+      );
+      if (mounted) state = AsyncValue.data(updated);
     } catch (_) {}
   }
 }

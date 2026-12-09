@@ -376,7 +376,7 @@ void main() {
       );
 
       await tester.pump(const Duration(milliseconds: 200));
-      expect(find.text('Drag to Orbit • Pinch to Zoom'), findsOneWidget);
+      expect(find.text('Drag to Pan • Pinch to Zoom'), findsOneWidget);
       expect(find.byTooltip('Zoom In'), findsOneWidget);
       expect(find.byTooltip('Zoom Out'), findsOneWidget);
       expect(find.byTooltip('Reset 3D Angle'), findsOneWidget);

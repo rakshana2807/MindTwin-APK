@@ -1,4 +1,7 @@
 import 'dart:math';
+import 'garden_wellbeing.dart';
+
+export 'garden_wellbeing.dart';
 
 enum PlantType {
   flower,
@@ -994,6 +997,9 @@ class DigitalGardenState {
   final int lifetimeGardenXP;
   final int dailyXpEarned;
   final String? dailyXpDate;
+  final GardenWellbeingState wellbeingState;
+  final double wellbeingScore;
+  final double flowerVitality;
 
   const DigitalGardenState({
     required this.ownerUid,
@@ -1013,6 +1019,9 @@ class DigitalGardenState {
     this.lifetimeGardenXP = 0,
     this.dailyXpEarned = 0,
     this.dailyXpDate,
+    this.wellbeingState = GardenWellbeingState.flourishing,
+    this.wellbeingScore = 84.0,
+    this.flowerVitality = 1.0,
   });
 
   int get dailyXpToday {
@@ -1038,6 +1047,9 @@ class DigitalGardenState {
     int? lifetimeGardenXP,
     int? dailyXpEarned,
     String? dailyXpDate,
+    GardenWellbeingState? wellbeingState,
+    double? wellbeingScore,
+    double? flowerVitality,
   }) {
     return DigitalGardenState(
       ownerUid: ownerUid ?? this.ownerUid,
@@ -1057,6 +1069,9 @@ class DigitalGardenState {
       lifetimeGardenXP: lifetimeGardenXP ?? this.lifetimeGardenXP,
       dailyXpEarned: dailyXpEarned ?? this.dailyXpEarned,
       dailyXpDate: dailyXpDate ?? this.dailyXpDate,
+      wellbeingState: wellbeingState ?? this.wellbeingState,
+      wellbeingScore: wellbeingScore ?? this.wellbeingScore,
+      flowerVitality: flowerVitality ?? this.flowerVitality,
     );
   }
 
@@ -1079,6 +1094,9 @@ class DigitalGardenState {
       'lifetimeGardenXP': lifetimeGardenXP,
       'dailyXpEarned': dailyXpEarned,
       'dailyXpDate': dailyXpDate,
+      'wellbeingState': wellbeingState.name,
+      'wellbeingScore': wellbeingScore,
+      'flowerVitality': flowerVitality,
     };
   }
 
@@ -1196,6 +1214,19 @@ class DigitalGardenState {
         .map((s) => GardenStoryEvent.fromMap(Map<String, dynamic>.from(s as Map)))
         .toList();
 
+    GardenWellbeingState parsedWellbeingState = GardenWellbeingState.flourishing;
+    for (final ws in GardenWellbeingState.values) {
+      if (ws.name == map['wellbeingState']) {
+        parsedWellbeingState = ws;
+        break;
+      }
+    }
+    final parsedWellbeingScore =
+        (map['wellbeingScore'] as num?)?.toDouble() ?? 84.0;
+    final parsedFlowerVitality =
+        (map['flowerVitality'] as num?)?.toDouble() ??
+            GardenWellbeingCalculator.vitalityForScore(parsedWellbeingScore);
+
     return DigitalGardenState(
       ownerUid: map['ownerUid']?.toString() ?? fallbackOwner,
       plants: map.containsKey('plants')
@@ -1221,6 +1252,9 @@ class DigitalGardenState {
       lifetimeGardenXP: (map['lifetimeGardenXP'] as num?)?.toInt() ?? 0,
       dailyXpEarned: (map['dailyXpEarned'] as num?)?.toInt() ?? 0,
       dailyXpDate: map['dailyXpDate']?.toString(),
+      wellbeingState: parsedWellbeingState,
+      wellbeingScore: parsedWellbeingScore,
+      flowerVitality: parsedFlowerVitality,
     );
   }
 }

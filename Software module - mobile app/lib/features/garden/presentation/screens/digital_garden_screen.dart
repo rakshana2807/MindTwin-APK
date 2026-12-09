@@ -1320,6 +1320,9 @@ class _DigitalGardenScreenState extends ConsumerState<DigitalGardenScreen> {
                   },
                   onDeleteSelected: _confirmAndDeleteSelected,
                 ),
+                const SizedBox(height: 14),
+
+                _buildWellbeingIndicator(activeState),
                 const SizedBox(height: 16),
 
                 GardenChallengesCard(
@@ -1378,6 +1381,85 @@ class _DigitalGardenScreenState extends ConsumerState<DigitalGardenScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildWellbeingIndicator(DigitalGardenState activeState) {
+    final p = IcyNeumorphicPalette(
+      Theme.of(context).brightness == Brightness.dark,
+    );
+    final snapshot =
+        GardenWellbeingCalculator.fromScore(activeState.wellbeingScore);
+    final accent = snapshot.accentColor;
+
+    return IcyNeumorphicCard(
+      key: const Key('garden_wellbeing_indicator'),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      borderRadius: 18,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(snapshot.icon, color: accent, size: 20),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        snapshot.label,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: accent,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      snapshot.supportiveMessage,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: p.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  snapshot.subtitle,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: p.textSecondary,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -68,7 +68,7 @@ class GardenCamera3D {
     return GardenCamera3D(
       azimuth: azimuth ?? this.azimuth,
       elevation: (elevation ?? this.elevation).clamp(0.24, 1.15),
-      distance: (distance ?? this.distance).clamp(6.8, 15.8),
+      distance: (distance ?? this.distance).clamp(3.6, 15.8),
       target: target ?? this.target,
     );
   }
@@ -525,6 +525,7 @@ class Garden3DRenderer extends CustomPainter {
   final GardenCamera3D camera;
   final double timeSeconds;
   final double wateringProgress;
+  final double flowerVitality;
   final GardenPlant? selectedPlant;
   final GardenDecoration? selectedDecoration;
   final String? wateringPlantId;
@@ -546,6 +547,7 @@ class Garden3DRenderer extends CustomPainter {
     required this.camera,
     required this.timeSeconds,
     required this.wateringProgress,
+    this.flowerVitality = 1.0,
     this.selectedPlant,
     this.selectedDecoration,
     this.wateringPlantId,
@@ -579,7 +581,7 @@ class Garden3DRenderer extends CustomPainter {
   Color _ambientTint(GardenWeather weather) {
     switch (weather) {
       case GardenWeather.sunny:
-        return const Color(0xFFFFF8E1);
+        return const Color(0xFFFFF1C1);
       case GardenWeather.cloudy:
         return const Color(0xFFE2E8F0);
       case GardenWeather.rainy:
@@ -592,24 +594,26 @@ class Garden3DRenderer extends CustomPainter {
   Color _lit(Color base, Vec3 normal, Vec3 sun, GardenWeather w, double depth,
       {double emissive = 0.0}) {
     final ndl = max(0.0, normal.dot(sun));
-    final amb = w == GardenWeather.evening ? 0.34 : 0.48;
-    final light = min(1.0, amb + ndl * 0.58 + emissive);
+    final amb = w == GardenWeather.evening ? 0.34 : 0.44;
+    final light = min(1.0, amb + ndl * 0.52 + emissive);
     final tint = _ambientTint(w);
     final fogFactor = w == GardenWeather.evening
         ? ((depth - 12.0) / 14.0).clamp(0.0, 0.38)
-        : ((depth - 14.0) / 16.0).clamp(0.0, 0.22);
+        : ((depth - 14.0) / 16.0).clamp(0.0, 0.18);
+    final tintMix = w == GardenWeather.sunny ? 0.05 : 0.12;
+    final baseMix = 1.0 - tintMix;
 
-    final r = ((base.red * light * 0.88 + tint.red * 0.12) * (1 - fogFactor) +
+    final r = ((base.red * light * baseMix + tint.red * tintMix) * (1 - fogFactor) +
             tint.red * fogFactor)
         .round()
         .clamp(0, 255);
     final g =
-        ((base.green * light * 0.88 + tint.green * 0.12) * (1 - fogFactor) +
+        ((base.green * light * baseMix + tint.green * tintMix) * (1 - fogFactor) +
                 tint.green * fogFactor)
             .round()
             .clamp(0, 255);
     final b =
-        ((base.blue * light * 0.88 + tint.blue * 0.12) * (1 - fogFactor) +
+        ((base.blue * light * baseMix + tint.blue * tintMix) * (1 - fogFactor) +
                 tint.blue * fogFactor)
             .round()
             .clamp(0, 255);
@@ -741,14 +745,14 @@ class Garden3DRenderer extends CustomPainter {
         Paint()
           ..shader = RadialGradient(
             colors: [
-              const Color(0xFFFEF08A).withOpacity(0.7),
-              const Color(0xFFFDE047).withOpacity(0.18),
+              const Color(0xFFFEF08A).withOpacity(0.42),
+              const Color(0xFFFDE047).withOpacity(0.10),
               Colors.transparent,
             ],
           ).createShader(
               Rect.fromCircle(center: sunPos, radius: size.width * 0.22)),
       );
-      canvas.drawCircle(sunPos, 18, Paint()..color = const Color(0xFFFEF9C3));
+      canvas.drawCircle(sunPos, 15, Paint()..color = const Color(0xFFFEF08A));
     } else if (weather == GardenWeather.evening) {
       final moonPos = Offset(size.width * 0.82, size.height * 0.16);
       canvas.drawCircle(
@@ -951,16 +955,54 @@ class Garden3DRenderer extends CustomPainter {
           ? const Color(0xFF3E3830)
           : (noise > 0 ? const Color(0xFFB7A585) : const Color(0xFFA79474));
     }
+    final Color healthyGrass;
     if (weather == GardenWeather.evening) {
-      return noise > 0.2 ? const Color(0xFF1A4331) : const Color(0xFF143627);
+      healthyGrass =
+          noise > 0.2 ? const Color(0xFF1A4331) : const Color(0xFF143627);
+    } else if (weather == GardenWeather.rainy) {
+      healthyGrass =
+          noise > 0.2 ? const Color(0xFF2F6F4E) : const Color(0xFF255C40);
+    } else if (richnessLevel >= 3 && noise > 0.35) {
+      healthyGrass = const Color(0xFF4FB866); // sunlit spring clover highlights
+    } else {
+      healthyGrass =
+          noise > 0.0 ? const Color(0xFF429E56) : const Color(0xFF348749);
     }
-    if (weather == GardenWeather.rainy) {
-      return noise > 0.2 ? const Color(0xFF2F6F4E) : const Color(0xFF255C40);
+
+    // Wilting: slightly faded green with subtle olive/khaki patches;
+    // Severely Wilted: 75-85% predominantly dry brown with limited faded olive-green variation.
+    final v = flowerVitality.clamp(0.0, 1.0);
+    final wiltGrass = ((0.52 - v) / 0.24).clamp(0.0, 1.0);
+    final severeGrass = ((0.24 - v) / 0.20).clamp(0.0, 1.0);
+    if (wiltGrass <= 0.001 && severeGrass <= 0.001) return healthyGrass;
+
+    final patchA = 0.5 + 0.5 * sin(x * 0.72 - z * 0.52) * cos(z * 0.61 + x * 0.39);
+    final patchB = 0.5 + 0.5 * cos(x * 1.25 + z * 0.95);
+    const fadedOlive = Color(0xFF6B7445);
+    const fadedKhaki = Color(0xFF887A52);
+    final wiltTone = patchA > 0.5 ? fadedKhaki : fadedOlive;
+    final wiltedGrass = Color.lerp(
+          healthyGrass,
+          wiltTone,
+          wiltGrass * (0.18 + patchA * 0.16),
+        ) ??
+        healthyGrass;
+    if (severeGrass <= 0.001) return wiltedGrass;
+
+    final Color severeTone;
+    if (patchA > 0.82) {
+      severeTone = fadedOlive;
+    } else if (patchA > 0.60) {
+      severeTone = const Color(0xFF9A7B56); // dusty tan
+    } else if (patchA > 0.38) {
+      severeTone = const Color(0xFF8A6D3B); // muted ochre
+    } else if (patchB > 0.52) {
+      severeTone = fadedKhaki;
+    } else {
+      severeTone = const Color(0xFF6E5035); // rich dried brown
     }
-    if (richnessLevel >= 3 && noise > 0.35) {
-      return const Color(0xFF4FB866); // sunlit spring clover highlights
-    }
-    return noise > 0.0 ? const Color(0xFF429E56) : const Color(0xFF348749);
+    final dryWeight = severeGrass * (patchA > 0.82 ? 0.64 : (0.76 + patchB * 0.12));
+    return Color.lerp(wiltedGrass, severeTone, dryWeight) ?? wiltedGrass;
   }
 
   void _emitTri(
@@ -1324,6 +1366,70 @@ class Garden3DRenderer extends CustomPainter {
     }
   }
 
+  double _plantWiltAmount(GardenPlant plant) {
+    final isFlowering = plant.type == PlantType.flower ||
+        plant.type == PlantType.sunflower ||
+        plant.type == PlantType.lavender;
+    if (!isFlowering) return 0.0;
+    final hash = plant.id.codeUnits.fold<int>(0, (acc, c) => (acc * 31 + c) & 0x7fffffff);
+    final variation = 0.86 + ((hash % 100) / 100.0) * 0.28;
+    return ((1.0 - flowerVitality.clamp(0.0, 1.0)) * variation).clamp(0.0, 1.0);
+  }
+
+  double _plantSevereWither(GardenPlant plant) {
+    final isFlowering = plant.type == PlantType.flower ||
+        plant.type == PlantType.sunflower ||
+        plant.type == PlantType.lavender;
+    if (!isFlowering) return 0.0;
+    return ((0.24 - flowerVitality.clamp(0.0, 1.0)) / 0.22).clamp(0.0, 1.0);
+  }
+
+  Color _adaptFlowerColor(
+    Color vibrant,
+    double wilt, {
+    double severeWither = 0.0,
+    String seed = '',
+  }) {
+    if (wilt <= 0.001 && severeWither <= 0.001) return vibrant;
+    final hsl = HSLColor.fromColor(vibrant);
+    final muted = hsl
+        .withSaturation((hsl.saturation * 0.42).clamp(0.10, 1.0))
+        .withLightness((hsl.lightness * 0.85 + 0.04).clamp(0.28, 0.72))
+        .toColor();
+    final softened = Color.lerp(vibrant, muted, wilt) ?? vibrant;
+    if (severeWither <= 0.001) return softened;
+    const brownPalette = [
+      Color(0xFF5C4033),
+      Color(0xFF9C8265),
+      Color(0xFF7B6352),
+      Color(0xFF8F7245),
+      Color(0xFFA8967D),
+      Color(0xFF766E66),
+    ];
+    final hash = seed.codeUnits.fold<int>(0, (acc, c) => (acc * 31 + c) & 0x7fffffff);
+    final dryBrown = brownPalette[hash % brownPalette.length];
+    return Color.lerp(softened, dryBrown, severeWither) ?? softened;
+  }
+
+  Color _adaptLeafColor(
+    Color vibrant,
+    double wilt, {
+    double severeWither = 0.0,
+    String seed = '',
+  }) {
+    if (wilt <= 0.001 && severeWither <= 0.001) return vibrant;
+    final mutedLeaf = Color.lerp(vibrant, const Color(0xFF6B8059), wilt) ?? vibrant;
+    if (severeWither <= 0.001) return mutedLeaf;
+    const dryLeafPalette = [
+      Color(0xFF665E3D),
+      Color(0xFF6E5A44),
+      Color(0xFF6D675B),
+    ];
+    final hash = seed.codeUnits.fold<int>(0, (acc, c) => (acc * 31 + c) & 0x7fffffff);
+    return Color.lerp(mutedLeaf, dryLeafPalette[hash % dryLeafPalette.length], severeWither) ??
+        mutedLeaf;
+  }
+
   void _buildPlant3D(
     List<_DrawPrimitive> ops,
     GardenPlant plant,
@@ -1337,7 +1443,12 @@ class Garden3DRenderer extends CustomPainter {
         ? 0.56
         : (plant.growthStage == 2 ? 0.84 : 1.15);
     final sc = stageFactor * plant.scale;
-    final sway = sin(timeSeconds * 1.6 + plant.x * 0.14) * 0.045 * plant.scale;
+    final wilt = _plantWiltAmount(plant);
+    final severeWither = _plantSevereWither(plant);
+    final swaySpeed = (1.6 - 0.8 * wilt) * (1.0 - 0.55 * severeWither);
+    final swayAmp =
+        (0.045 - 0.022 * wilt) * (1.0 - 0.88 * severeWither) * plant.scale;
+    final sway = sin(timeSeconds * swaySpeed + plant.x * 0.14) * swayAmp;
 
     // Ground contact shadow + circular garden loam planter ring
     final centerProj = camera.project(base + Vec3(0, 0.35 * sc, 0), size);
@@ -1380,39 +1491,39 @@ class Garden3DRenderer extends CustomPainter {
       _emitCurvedStem(
         ops,
         base + const Vec3(0, 0.02, 0),
-        base + Vec3(sway, 0.28 * sc, 0),
+        base + Vec3(sway + wilt * 0.05 * sc, (0.28 - wilt * 0.07) * sc, wilt * 0.04 * sc),
         3.2 * plant.scale,
         1.6 * plant.scale,
-        const Color(0xFF22C55E),
+        _adaptLeafColor(const Color(0xFF22C55E), wilt),
         size,
       );
       _addVolumetricSphere(
         ops,
-        base + Vec3(-0.08 * sc + sway, 0.25 * sc, 0).rotateY(rotRad * 0.2),
+        base + Vec3(-0.08 * sc + sway, (0.25 - wilt * 0.04) * sc, 0).rotateY(rotRad * 0.2),
         0.095 * sc,
         0.06 * sc,
         size,
         plant.type == PlantType.tree
             ? const Color(0xFF15803D)
-            : const Color(0xFF4ADE80),
+            : _adaptLeafColor(const Color(0xFF4ADE80), wilt),
         weather,
       );
       _addVolumetricSphere(
         ops,
-        base + Vec3(0.08 * sc + sway, 0.27 * sc, 0).rotateY(rotRad * 0.2),
+        base + Vec3(0.08 * sc + sway, (0.27 - wilt * 0.04) * sc, 0).rotateY(rotRad * 0.2),
         0.095 * sc,
         0.06 * sc,
         size,
         plant.type == PlantType.succulent
             ? const Color(0xFF14B8A6)
-            : const Color(0xFF22C55E),
+            : _adaptLeafColor(const Color(0xFF22C55E), wilt),
         weather,
       );
       // Small crown bud signaling exact plant type even at Stage 1
       final Color budCol = switch (plant.type) {
-        PlantType.lavender => const Color(0xFFA78BFA),
-        PlantType.flower => const Color(0xFFF9A8D4),
-        PlantType.sunflower => const Color(0xFFFACC15),
+        PlantType.lavender => _adaptFlowerColor(const Color(0xFFA78BFA), wilt),
+        PlantType.flower => _adaptFlowerColor(const Color(0xFFF9A8D4), wilt),
+        PlantType.sunflower => _adaptFlowerColor(const Color(0xFFFACC15), wilt),
         PlantType.tree => '${plant.name} ${plant.variety}'.toLowerCase().contains('maple')
             ? const Color(0xFFEF4444)
             : ('${plant.name} ${plant.variety}'.toLowerCase().contains('cypress') ||
@@ -1423,9 +1534,9 @@ class Garden3DRenderer extends CustomPainter {
       };
       _addVolumetricSphere(
         ops,
-        base + Vec3(sway, 0.34 * sc, 0),
-        0.065 * sc,
-        0.065 * sc,
+        base + Vec3(sway + wilt * 0.05 * sc, (0.34 - wilt * 0.08) * sc, wilt * 0.04 * sc),
+        0.065 * sc * (1.0 - wilt * 0.12),
+        0.065 * sc * (1.0 - wilt * 0.12),
         size,
         budCol,
         weather,
@@ -1573,46 +1684,53 @@ class Garden3DRenderer extends CustomPainter {
     Size size,
     GardenWeather weather,
   ) {
+    final wilt = _plantWiltAmount(plant);
+    final severeWither = _plantSevereWither(plant);
     // Silver-sage cushion leaves + arching aromatic flower spikes
     _emitBushCluster(
       ops,
       base + const Vec3(0, 0.03, 0),
-      0.34 * sc,
+      0.34 * sc * (1.0 - severeWither * 0.14),
       size,
       weather,
-      leafBase: const Color(0xFF4D7C5D),
+      leafBase: _adaptLeafColor(const Color(0xFF4D7C5D), wilt,
+          severeWither: severeWither, seed: plant.id),
     );
 
     final lavHint = '${plant.name} ${plant.variety}'.toLowerCase();
-    final spikeCol = lavHint.contains('silver')
+    final spikeBaseCol = lavHint.contains('silver')
         ? const Color(0xFFC4B5FD)
         : (lavHint.contains('wild')
             ? const Color(0xFF6D28D9)
             : const Color(0xFF8B5CF6));
+    final spikeCol = _adaptFlowerColor(spikeBaseCol, wilt,
+        severeWither: severeWither, seed: plant.id);
+    final stemCol = _adaptLeafColor(const Color(0xFF228B4E), wilt,
+        severeWither: severeWither, seed: plant.id);
     const angles = [0.0, 1.0, 2.0, 3.1, 4.1, 5.2, 2.5];
     for (int i = 0; i < angles.length; i++) {
       final a = angles[i] + rotRad;
-      final tip = base +
-          Vec3(cos(a) * 0.26 * sc + sway, (0.58 + (i % 2) * 0.14) * sc,
-              sin(a) * 0.26 * sc);
+      final spread = (0.26 + wilt * 0.16 + severeWither * 0.14) * sc;
+      final tipY = ((0.58 + (i % 2) * 0.14) - wilt * 0.32 - severeWither * 0.16) * sc;
+      final tip = base + Vec3(cos(a) * spread + sway, tipY, sin(a) * spread);
       _emitCurvedStem(
         ops,
         base + const Vec3(0, 0.06, 0),
         tip,
         2.4 * sc,
         1.2 * sc,
-        const Color(0xFF228B4E),
+        stemCol,
         size,
       );
       if (plant.growthStage >= 2) {
         final whorlCount = plant.growthStage == 3 ? 3 : 1;
         for (int w = 0; w < whorlCount; w++) {
-          final pos = Vec3.lerp(base + Vec3(0, 0.28 * sc, 0), tip, 0.52 + w * 0.24);
+          final pos = Vec3.lerp(base + Vec3(0, (0.28 - wilt * 0.08) * sc, 0), tip, 0.52 + w * 0.24);
           _addVolumetricSphere(
             ops,
             pos,
-            (0.08 - w * 0.012) * sc,
-            0.095 * sc,
+            (0.08 - w * 0.012) * sc * (1.0 - wilt * 0.18),
+            0.095 * sc * (1.0 - wilt * 0.14),
             size,
             spikeCol,
             weather,
@@ -1632,40 +1750,55 @@ class Garden3DRenderer extends CustomPainter {
     Size size,
     GardenWeather weather,
   ) {
+    final wilt = _plantWiltAmount(plant);
+    final severeWither = _plantSevereWither(plant);
     final varName = '${plant.name} ${plant.variety}'.toLowerCase();
-    final Color petalColor = varName.contains('daisy')
+    final Color petalBaseColor = varName.contains('daisy')
         ? const Color(0xFFFAF5FF)
         : (varName.contains('peony')
             ? const Color(0xFFF472B6)
             : const Color(0xFFF9A8D4));
+    final petalColor = _adaptFlowerColor(petalBaseColor, wilt,
+        severeWither: severeWither, seed: plant.id);
 
-    _emitBushCluster(ops, base, 0.32 * sc, size, weather);
+    _emitBushCluster(
+      ops,
+      base,
+      0.32 * sc * (1.0 - severeWither * 0.14),
+      size,
+      weather,
+      leafBase: _adaptLeafColor(const Color(0xFF15803D), wilt,
+          severeWither: severeWither, seed: plant.id),
+    );
 
     final stems = plant.growthStage == 3 ? 3 : 2;
     for (int s = 0; s < stems; s++) {
       final a = rotRad + s * 2.1;
-      final off = Vec3(cos(a) * 0.16 * sc, 0, sin(a) * 0.16 * sc);
-      final tip = base +
-          off +
-          Vec3(sway * (0.8 + s * 0.2), (0.48 + (s % 2) * 0.12) * sc, 0);
+      final outRadius = (0.16 + wilt * 0.15 + severeWither * 0.12) * sc;
+      final off = Vec3(cos(a) * outRadius, 0, sin(a) * outRadius);
+      final tipY = ((0.48 + (s % 2) * 0.12) - wilt * 0.28 - severeWither * 0.14) * sc;
+      final tip = base + off + Vec3(sway * (0.8 + s * 0.2), tipY, 0);
       _emitCurvedStem(
         ops,
         base + const Vec3(0, 0.05, 0),
         tip,
         2.8 * sc,
         1.5 * sc,
-        const Color(0xFF15803D),
+        _adaptLeafColor(const Color(0xFF15803D), wilt,
+            severeWither: severeWither, seed: plant.id),
         size,
       );
       if (plant.growthStage == 3) {
-        // Multi-petal cupped 3D blossom head
+        // Multi-petal cupped 3D blossom head that closes & droops strongly as wilt increases
+        final openRadius = 0.09 * sc * (1.0 - wilt * 0.68 - severeWither * 0.22);
+        final headDropY = (0.01 - wilt * 0.09 - severeWither * 0.07) * sc;
         for (int p = 0; p < 5; p++) {
           final pa = (p / 5.0) * 2 * pi + rotRad;
           _addVolumetricSphere(
             ops,
-            tip + Vec3(cos(pa) * 0.09 * sc, 0.01 * sc, sin(pa) * 0.09 * sc),
-            0.08 * sc,
-            0.068 * sc,
+            tip + Vec3(cos(pa) * openRadius, headDropY, sin(pa) * openRadius),
+            0.08 * sc * (1.0 - wilt * 0.25),
+            0.068 * sc * (1.0 - wilt * 0.15),
             size,
             petalColor,
             weather,
@@ -1673,19 +1806,19 @@ class Garden3DRenderer extends CustomPainter {
         }
         _addVolumetricSphere(
           ops,
-          tip + Vec3(0, 0.02 * sc, 0),
-          0.065 * sc,
-          0.055 * sc,
+          tip + Vec3(0, (0.02 - wilt * 0.035) * sc, 0),
+          0.065 * sc * (1.0 - wilt * 0.2),
+          0.055 * sc * (1.0 - wilt * 0.2),
           size,
-          const Color(0xFFFACC15),
+          _adaptFlowerColor(const Color(0xFFFACC15), wilt),
           weather,
         );
       } else {
         _addVolumetricSphere(
           ops,
-          tip,
-          0.075 * sc,
-          0.085 * sc,
+          tip + Vec3(0, -wilt * 0.03 * sc, 0),
+          0.075 * sc * (1.0 - wilt * 0.18),
+          0.085 * sc * (1.0 - wilt * 0.12),
           size,
           petalColor,
           weather,
@@ -1704,49 +1837,66 @@ class Garden3DRenderer extends CustomPainter {
     Size size,
     GardenWeather weather,
   ) {
+    final wilt = _plantWiltAmount(plant);
+    final severeWither = _plantSevereWither(plant);
     final varName = '${plant.name} ${plant.variety}'.toLowerCase();
-    final Color petalCol = varName.contains('marigold')
+    final Color petalBaseCol = varName.contains('marigold')
         ? const Color(0xFFFB923C)
         : (varName.contains('zinnia')
             ? const Color(0xFFF43F5E)
             : const Color(0xFFFACC15));
+    final petalCol = _adaptFlowerColor(petalBaseCol, wilt,
+        severeWither: severeWither, seed: plant.id);
 
-    final tip = base + Vec3(sway * 0.6, 0.85 * sc, 0);
+    final tip = base +
+        Vec3(
+          sway * 0.6 + (wilt * 0.24 + severeWither * 0.18) * sc,
+          (0.85 - wilt * 0.44 - severeWither * 0.20) * sc,
+          (wilt * 0.18 + severeWither * 0.12) * sc,
+        );
     _emitCurvedStem(
       ops,
       base + const Vec3(0, 0.03, 0),
       tip,
       4.8 * sc,
       2.8 * sc,
-      const Color(0xFF16A34A),
+      _adaptLeafColor(const Color(0xFF16A34A), wilt,
+          severeWither: severeWither, seed: plant.id),
       size,
     );
-    // Broad leaves along stem
+    // Broad leaves along stem (droop downward & turn olive-brown as wilt rises)
     for (int l = 0; l < 2; l++) {
       final lPos = Vec3.lerp(base, tip, 0.38 + l * 0.24) +
-          Vec3((l == 0 ? -0.15 : 0.15) * sc, 0, 0).rotateY(rotRad);
+          Vec3((l == 0 ? -0.15 : 0.15) * sc,
+                  (-wilt * 0.11 - severeWither * 0.10) * sc, 0)
+              .rotateY(rotRad);
       _addVolumetricSphere(
         ops,
         lPos,
-        0.14 * sc,
-        0.07 * sc,
+        0.14 * sc * (1.0 - severeWither * 0.24),
+        0.07 * sc * (1.0 - severeWither * 0.18),
         size,
-        const Color(0xFF22C55E),
+        _adaptLeafColor(const Color(0xFF22C55E), wilt,
+            severeWither: severeWither, seed: plant.id),
         weather,
       );
     }
 
     if (plant.growthStage == 3) {
       const petals = 10;
+      final openRadius = 0.16 * sc * (1.0 - wilt * 0.65 - severeWither * 0.24);
       for (int p = 0; p < petals; p++) {
         final a = (p / petals) * 2 * pi;
-        final offset = Vec3(cos(a) * 0.16 * sc, sin(a) * 0.16 * sc, 0.04 * sc)
-            .rotateY(rotRad);
+        final offset = Vec3(
+          cos(a) * openRadius,
+          sin(a) * openRadius - (wilt * 0.11 + severeWither * 0.09) * sc,
+          (0.04 + wilt * 0.04) * sc,
+        ).rotateY(rotRad);
         _addVolumetricSphere(
           ops,
           tip + offset,
-          0.08 * sc,
-          0.075 * sc,
+          0.08 * sc * (1.0 - wilt * 0.22 - severeWither * 0.25),
+          0.075 * sc * (1.0 - wilt * 0.16 - severeWither * 0.18),
           size,
           petalCol,
           weather,
@@ -1754,15 +1904,26 @@ class Garden3DRenderer extends CustomPainter {
       }
       _addVolumetricSphere(
         ops,
-        tip + Vec3(0, 0, 0.07 * sc).rotateY(rotRad),
-        0.125 * sc,
-        0.12 * sc,
+        tip +
+            Vec3(0, (-wilt * 0.05 - severeWither * 0.06) * sc,
+                    (0.07 + wilt * 0.02) * sc)
+                .rotateY(rotRad),
+        0.125 * sc * (1.0 - wilt * 0.1 - severeWither * 0.12),
+        0.12 * sc * (1.0 - wilt * 0.1 - severeWither * 0.12),
         size,
-        const Color(0xFF5C3A21),
+        Color.lerp(const Color(0xFF5C3A21), const Color(0xFF3B291D), severeWither)!,
         weather,
       );
     } else {
-      _addVolumetricSphere(ops, tip, 0.12 * sc, 0.12 * sc, size, petalCol, weather);
+      _addVolumetricSphere(
+        ops,
+        tip + Vec3(0, -wilt * 0.04 * sc, 0),
+        0.12 * sc * (1.0 - wilt * 0.18),
+        0.12 * sc * (1.0 - wilt * 0.18),
+        size,
+        petalCol,
+        weather,
+      );
     }
   }
 
@@ -2576,7 +2737,7 @@ class Garden3DRenderer extends CustomPainter {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            const Color(0xFFFEF08A).withOpacity(0.11),
+            const Color(0xFFFEF08A).withOpacity(0.045),
             Colors.transparent,
           ],
         ).createShader(Offset.zero & size);
