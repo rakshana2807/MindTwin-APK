@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mindtwin_ai/features/garden/domain/garden_models.dart';
 import 'package:mindtwin_ai/features/garden/presentation/screens/digital_garden_screen.dart';
 import 'package:mindtwin_ai/features/garden/presentation/widgets/garden_3d_renderer.dart';
+import 'package:mindtwin_ai/features/garden/presentation/widgets/garden_3d_scene_widget.dart';
 import 'package:mindtwin_ai/features/mood_tracking/domain/mood_entry_model.dart';
 import 'package:mindtwin_ai/providers/app_providers.dart';
 import 'package:mindtwin_ai/repositories/garden_repository.dart';
@@ -342,6 +343,105 @@ void main() {
         await tester.tap(find.text('Edit'));
         await tester.pump(const Duration(milliseconds: 150));
         expect(find.text('Garden Edit Mode'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
+
+  group('3D Garden Touch Gesture Navigation (Pan, Twist Rotate, Pinch Zoom)', () {
+    GardenCamera3D readCamera(WidgetTester tester) {
+      final paints = tester.widgetList<CustomPaint>(find.byType(CustomPaint));
+      for (final cp in paints) {
+        if (cp.painter is Garden3DRenderer) {
+          return (cp.painter! as Garden3DRenderer).camera;
+        }
+      }
+      throw StateError('Garden3DRenderer CustomPaint not found');
+    }
+
+    testWidgets(
+      'supports 4-direction natural panning, clockwise/anticlockwise 2-finger rotation, pinch zoom, and state retention',
+      (tester) async {
+        final state = DigitalGardenState.defaultState(ownerUid: 'gesture-test');
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 400,
+                height: 400,
+                child: Garden3DSceneWidget(
+                  gardenState: state,
+                  richnessLevel: 3,
+                  onSelectPlant: (_) {},
+                  onSelectDecoration: (_) {},
+                  onPlaceObject: (_, __) {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+
+        final center = tester.getCenter(find.byType(Garden3DSceneWidget));
+        final initialCam = readCamera(tester);
+
+        // 1. One-finger pan in all 4 directions (natural drag: finger left -> target shifts right so garden moves left)
+        await tester.dragFrom(center, const Offset(-80, 0));
+        await tester.pump();
+        final afterLeftPan = readCamera(tester);
+        expect(afterLeftPan.target.x, greaterThan(initialCam.target.x));
+
+        await tester.dragFrom(center, const Offset(160, 0));
+        await tester.pump();
+        final afterRightPan = readCamera(tester);
+        expect(afterRightPan.target.x, lessThan(afterLeftPan.target.x));
+
+        await tester.dragFrom(center, const Offset(0, -80));
+        await tester.pump();
+        final afterUpPan = readCamera(tester);
+        expect(afterUpPan.target.z, isNot(equals(afterRightPan.target.z)));
+
+        await tester.dragFrom(center, const Offset(0, 120));
+        await tester.pump();
+        final afterDownPan = readCamera(tester);
+        expect(afterDownPan.target.z, isNot(equals(afterUpPan.target.z)));
+
+        // 2 & 3 & 4 & 5. Simultaneous two-finger pinch zoom + clockwise rotation
+        final f1 = await tester.startGesture(center + const Offset(-60, 0), pointer: 10);
+        final f2 = await tester.startGesture(center + const Offset(60, 0), pointer: 11);
+        await tester.pump();
+
+        // Pinch outward (zoom in) + rotate clockwise
+        await f1.moveTo(center + const Offset(-90, -45));
+        await f2.moveTo(center + const Offset(90, 45));
+        await tester.pump();
+        final afterPinchInCw = readCamera(tester);
+        expect(afterPinchInCw.distance, lessThan(afterDownPan.distance));
+        expect(afterPinchInCw.azimuth, greaterThan(afterDownPan.azimuth));
+
+        // Rotate anticlockwise + pinch inward (zoom out)
+        await f1.moveTo(center + const Offset(-45, 35));
+        await f2.moveTo(center + const Offset(45, -35));
+        await tester.pump();
+        final afterPinchOutCcw = readCamera(tester);
+        expect(afterPinchOutCcw.distance, greaterThan(afterPinchInCw.distance));
+        expect(afterPinchOutCcw.azimuth, lessThan(afterPinchInCw.azimuth));
+
+        // 6 & 7. Lift fingers and verify retained state, then start a new gesture
+        await f1.up();
+        await f2.up();
+        await tester.pump(const Duration(milliseconds: 50));
+        final retainedCam = readCamera(tester);
+        expect(retainedCam.distance, closeTo(afterPinchOutCcw.distance, 0.001));
+        expect(retainedCam.azimuth, closeTo(afterPinchOutCcw.azimuth, 0.001));
+        expect(retainedCam.target.x, closeTo(afterPinchOutCcw.target.x, 0.001));
+        expect(retainedCam.target.z, closeTo(afterPinchOutCcw.target.z, 0.001));
+
+        // Start a fresh pan gesture after lifting fingers
+        await tester.dragFrom(center, const Offset(-50, 0));
+        await tester.pump();
+        final afterSecondGesture = readCamera(tester);
+        expect(afterSecondGesture.target.x, isNot(equals(retainedCam.target.x)));
         expect(tester.takeException(), isNull);
       },
     );

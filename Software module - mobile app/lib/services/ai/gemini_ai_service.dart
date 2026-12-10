@@ -32,7 +32,12 @@ class GeminiAiService {
 
   Future<String?> getApiKey() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(AppConstants.keyGeminiApiKey);
+    final stored = prefs.getString(AppConstants.keyGeminiApiKey);
+    if (stored != null && stored.trim().isNotEmpty) {
+      return stored.trim();
+    }
+    const envKey = String.fromEnvironment('GEMINI_API_KEY');
+    return envKey.isNotEmpty ? envKey : null;
   }
 
   Future<void> setApiKey(String key) async {

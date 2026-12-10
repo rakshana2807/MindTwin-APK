@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'garden_webgl_controller.dart';
@@ -77,6 +79,11 @@ class _GardenWebGLViewState extends State<GardenWebGLView> {
   Widget build(BuildContext context) {
     final wc = _webViewController;
     if (wc == null) return const SizedBox.shrink();
-    return WebViewWidget(controller: wc);
+    return WebViewWidget(
+      controller: wc,
+      gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
+        Factory<OneSequenceGestureRecognizer>(() => EagerGestureRecognizer()),
+      },
+    );
   }
 }

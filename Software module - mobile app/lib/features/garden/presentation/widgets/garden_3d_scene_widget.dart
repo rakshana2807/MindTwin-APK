@@ -72,6 +72,7 @@ class _Garden3DSceneWidgetState extends State<Garden3DSceneWidget>
   final List<ProjectedHitTarget> _hitTargets = [];
 
   double _startScaleDistance = 10.2;
+  double _lastScaleRotation = 0.0;
   Offset? _lastFocalPoint;
   Size? _lastSize;
   int _activePointers = 0;
@@ -454,6 +455,7 @@ class _Garden3DSceneWidgetState extends State<Garden3DSceneWidget>
 
   void _handleScaleStart(ScaleStartDetails details) {
     _startScaleDistance = _camera.distance;
+    _lastScaleRotation = 0.0;
     _lastFocalPoint = details.localFocalPoint;
     _wasMultiTouch = details.pointerCount >= 2;
     if (_wasMultiTouch) {
@@ -527,11 +529,9 @@ class _Garden3DSceneWidgetState extends State<Garden3DSceneWidget>
     setState(() {
       if (details.pointerCount >= 2) {
         _wasMultiTouch = true;
-      }
-      if (details.scale != 1.0 && (details.scale - 1.0).abs() > 0.02) {
         final nextDist = (_startScaleDistance / details.scale).clamp(3.6, 15.8);
         Vec3 nextTarget = _camera.target;
-        if (details.scale > 1.0 && _lastSize != null) {
+        if (details.scale > 1.02 && _lastSize != null) {
           final midPct = _camera.screenToGardenPercent(
             details.localFocalPoint,
             _lastSize!,
@@ -545,21 +545,25 @@ class _Garden3DSceneWidgetState extends State<Garden3DSceneWidget>
         } else if (nextDist > 12.0) {
           nextTarget = Vec3.lerp(_camera.target, const Vec3(0, 0.35, -0.1), 0.14);
         }
+        double dRot = details.rotation - _lastScaleRotation;
+        if (dRot > pi) dRot -= 2 * pi;
+        if (dRot < -pi) dRot += 2 * pi;
+        _lastScaleRotation = details.rotation;
         _camera = _camera.copyWith(
           distance: nextDist,
+          azimuth: _camera.azimuth + dRot,
           target: nextTarget,
         );
-      } else if (_lastFocalPoint != null && !_wasMultiTouch ||
-          (details.pointerCount >= 2 && _lastFocalPoint != null)) {
+      } else if (_lastFocalPoint != null && !_wasMultiTouch) {
         final delta = details.localFocalPoint - _lastFocalPoint!;
         final panScale = _camera.distance * 0.00145;
         final rightX = cos(_camera.azimuth);
         final rightZ = -sin(_camera.azimuth);
         final fwdX = -sin(_camera.azimuth);
         final fwdZ = -cos(_camera.azimuth);
-        final nextX = (_camera.target.x + (rightX * delta.dx + fwdX * (-delta.dy)) * panScale)
+        final nextX = (_camera.target.x - (rightX * delta.dx + fwdX * (-delta.dy)) * panScale)
             .clamp(-5.5, 5.5);
-        final nextZ = (_camera.target.z + (rightZ * delta.dx + fwdZ * (-delta.dy)) * panScale)
+        final nextZ = (_camera.target.z - (rightZ * delta.dx + fwdZ * (-delta.dy)) * panScale)
             .clamp(-5.5, 5.5);
         final nextTarget = Vec3(
           nextX,
@@ -619,7 +623,7 @@ class _Garden3DSceneWidgetState extends State<Garden3DSceneWidget>
                     ? 'Drag Selected Object to Move'
                     : widget.isEditMode
                         ? 'Edit Mode • Drag Item or Orbit'
-                        : 'Drag to Pan • Pinch to Zoom';
+                        : 'Drag to Pan • Pinch & Twist to Zoom/Rotate';
 
     return SizedBox(
       height: viewportHeight,

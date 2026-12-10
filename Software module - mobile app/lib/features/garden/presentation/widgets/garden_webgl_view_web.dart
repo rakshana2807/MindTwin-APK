@@ -73,6 +73,7 @@ class _GardenWebGLViewState extends State<GardenWebGLView> {
         ..style.border = 'none'
         ..style.width = '100%'
         ..style.height = '100%'
+        ..style.touchAction = 'none'
         ..allow = 'accelerometer; autoplay';
 
       iframe.addEventListener(
