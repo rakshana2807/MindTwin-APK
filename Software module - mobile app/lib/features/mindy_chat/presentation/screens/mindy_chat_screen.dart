@@ -113,24 +113,46 @@ class _MindyChatScreenState extends ConsumerState<MindyChatScreen> {
   Widget _buildAiStatusStrip(
     BuildContext context,
     String? provider,
-    bool isDark,
-  ) {
-    final bool isLive =
-        (provider != null && provider.startsWith('fastapi-')) ||
-            provider == 'gemini-direct';
-    final bool isOffline = provider == 'offline-fallback';
+    bool isDark, {
+    bool isConnecting = false,
+    String? failureCategory,
+  }) {
+    final bool isLive = !isConnecting &&
+        ((provider != null && provider.startsWith('fastapi-')) ||
+            provider == 'gemini-direct');
+    final bool isConnectionError =
+        !isConnecting && provider == 'connection-error';
+    final bool isConfigRequired = !isConnecting &&
+        provider == 'offline-fallback' &&
+        failureCategory == 'missing_key';
+    final bool isOffline =
+        !isConnecting && provider == 'offline-fallback' && !isConfigRequired;
 
-    final Color badgeColor = isLive
-        ? const Color(0xFF10B981)
-        : (isOffline ? const Color(0xFFD97706) : AppColors.primary);
-    final String statusText = isLive
-        ? 'Live Mindy AI (${provider == 'gemini-direct' ? 'Direct Gemini' : 'Backend AI'})'
-        : (isOffline
-            ? 'Offline Companion Mode • Tap Configure for Live AI'
-            : 'AI Ready (Online + Offline Safety Fallback)');
+    final Color badgeColor = isConnecting
+        ? AppColors.primary
+        : (isLive
+            ? const Color(0xFF10B981)
+            : (isConnectionError
+                ? AppColors.errorRed
+                : ((isOffline || isConfigRequired)
+                    ? const Color(0xFFD97706)
+                    : AppColors.primary)));
+    final String statusText = isConnecting
+        ? 'Connecting to Live AI...'
+        : (isLive
+            ? 'Live Mindy AI (${provider == 'gemini-direct' ? 'Direct Gemini' : 'Backend AI'})'
+            : (isConnectionError
+                ? 'Connection Error • Check Network or Configure Key'
+                : (isConfigRequired
+                    ? 'Configuration Required • Tap Configure for Live AI'
+                    : (isOffline
+                        ? 'Offline Companion Mode • Tap Configure for Live AI'
+                        : 'AI Ready (Online + Offline Safety Fallback)'))));
 
     return InkWell(
-      onTap: isOffline ? () => context.push('/profile') : null,
+      onTap: (isOffline || isConfigRequired || isConnectionError)
+          ? () => context.push('/profile')
+          : null,
       borderRadius: BorderRadius.circular(10),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
@@ -142,11 +164,17 @@ class _MindyChatScreenState extends ConsumerState<MindyChatScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              isLive
-                  ? Icons.cloud_done_rounded
-                  : (isOffline
-                      ? Icons.cloud_off_rounded
-                      : Icons.auto_awesome_rounded),
+              isConnecting
+                  ? Icons.sync_rounded
+                  : (isLive
+                      ? Icons.cloud_done_rounded
+                      : (isConnectionError
+                          ? Icons.error_outline_rounded
+                          : (isConfigRequired
+                              ? Icons.vpn_key_outlined
+                              : (isOffline
+                                  ? Icons.cloud_off_rounded
+                                  : Icons.auto_awesome_rounded)))),
               size: 12,
               color: badgeColor,
             ),
@@ -313,7 +341,13 @@ class _MindyChatScreenState extends ConsumerState<MindyChatScreen> {
                       ),
                     ),
                     const SizedBox(height: 5),
-                    _buildAiStatusStrip(context, chatState.lastAiProvider, isDark),
+                    _buildAiStatusStrip(
+                      context,
+                      chatState.lastAiProvider,
+                      isDark,
+                      isConnecting: chatState.isTyping,
+                      failureCategory: chatState.lastFailureCategory,
+                    ),
                   ],
                 ),
               ),
@@ -345,6 +379,11 @@ class _MindyChatScreenState extends ConsumerState<MindyChatScreen> {
                     onSpeakTap: () {
                       ref.read(mindyChatProvider.notifier).speak(msg.text);
                     },
+                    onRetryTap: msg.provider == 'connection-error'
+                        ? () => ref
+                            .read(mindyChatProvider.notifier)
+                            .retryLastFailedMessage()
+                        : null,
                     onLaunchActivity: _openActivity,
                   );
                 },

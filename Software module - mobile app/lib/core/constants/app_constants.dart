@@ -16,7 +16,11 @@ class AppConstants {
   static const String endpointCompanionChat = '/api/companion/chat';
 
   // Gemini API Proxy or Direct Endpoint
-  static const String geminiModel = 'gemini-1.5-flash';
+  static const String geminiModel = 'gemini-3-flash-preview';
+  static const List<String> geminiFallbackModels = [
+    'gemini-3-flash-preview',
+    'gemini-3.1-flash-lite-preview',
+  ];
 
   // Storage Keys
   static const String keyAuthToken = 'auth_token';

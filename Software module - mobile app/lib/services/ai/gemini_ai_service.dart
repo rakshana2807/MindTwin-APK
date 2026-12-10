@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/constants/app_constants.dart';
@@ -12,6 +14,7 @@ class MindyAiResponse {
   final String? suggestedActivityTitle;
   final bool isCrisisAlert;
   final String provider;
+  final String? failureCategory;
 
   const MindyAiResponse({
     required this.reply,
@@ -19,6 +22,7 @@ class MindyAiResponse {
     this.suggestedActivityTitle,
     this.isCrisisAlert = false,
     this.provider = 'offline-fallback',
+    this.failureCategory,
   });
 }
 
@@ -50,6 +54,107 @@ class GeminiAiService {
     if (lower.contains('tanglish')) return 'tanglish';
     if (lower.contains('tamil')) return 'ta';
     return 'en';
+  }
+
+  /// Detects English, Tamil (Unicode script), or Tanglish from the user's
+  /// latest message while preserving [currentLanguage] on ambiguous follow-ups.
+  static String detectLanguage(String message, String currentLanguage) {
+    final trimmed = message.trim();
+    if (trimmed.isEmpty) return currentLanguage;
+
+    // Tamil Unicode block: U+0B80..U+0BFF
+    if (RegExp(r'[\u0B80-\u0BFF]').hasMatch(trimmed)) {
+      return 'Tamil';
+    }
+
+    final lower = trimmed.toLowerCase();
+    if (RegExp(r'\b(speak|reply|talk|chat)\s+in\s+english\b').hasMatch(lower)) {
+      return 'English';
+    }
+    if (RegExp(r'\b(speak|reply|talk|chat)\s+in\s+tamil\b').hasMatch(lower)) {
+      return 'Tamil';
+    }
+    if (RegExp(r'\b(speak|reply|talk|chat)\s+in\s+tanglish\b').hasMatch(lower)) {
+      return 'Tanglish';
+    }
+
+    const tanglishLexicon = <String>{
+      'inniku',
+      'innaiku',
+      'konjam',
+      'irukken',
+      'iruken',
+      'iruku',
+      'irukku',
+      'irukka',
+      'eppadi',
+      'epdi',
+      'enna',
+      'romba',
+      'nalla',
+      'illai',
+      'illa',
+      'panna',
+      'pannunga',
+      'sollu',
+      'sollunga',
+      'theriyala',
+      'theriyum',
+      'bayam',
+      'bayama',
+      'kavalai',
+      'kashtam',
+      'kashtama',
+      'manasu',
+      'mudiyala',
+      'vanakkam',
+      'nanri',
+      'nandri',
+      'ungalukku',
+      'enakku',
+      'enaku',
+      'unaku',
+      'unakku',
+      'inga',
+      'anga',
+      'ippo',
+      'appo',
+      'aana',
+      'athu',
+      'ithu',
+      'vera',
+      'seri',
+      'sari',
+      'vaanga',
+      'ponga',
+      'parunga',
+      'kandippa',
+      'pothum',
+      'vendam',
+      'venum',
+      'edhuku',
+      'edho',
+      'appadi',
+      'ipdi',
+      'thookam',
+      'thalaivali',
+    };
+
+    final words = RegExp(r'[a-z]+')
+        .allMatches(lower)
+        .map((m) => m.group(0)!)
+        .toList();
+    int tanglishHits = 0;
+    for (final w in words) {
+      if (tanglishLexicon.contains(w)) {
+        tanglishHits++;
+      }
+    }
+    if (tanglishHits >= 1) {
+      return 'Tanglish';
+    }
+
+    return currentLanguage;
   }
 
   Future<String> generateMindyResponse({
@@ -86,69 +191,41 @@ class GeminiAiService {
     }
 
     // 2. Primary route: FastAPI /api/chat companion endpoint (matching backend/main.py)
+    final apiKey = await getApiKey();
+    final hasDirectKey = apiKey != null && apiKey.trim().isNotEmpty;
+    debugPrint(
+      '[MindyAI] apiKeyConfigured=$hasDirectKey selectedModel=${AppConstants.geminiModel} language=$language',
+    );
     final backendReply = await _tryFastApiChat(
       userMessage: userMessage,
       language: language,
       userName: userName,
       history: history,
       recentVitals: recentVitals,
+      timeout: hasDirectKey
+          ? const Duration(seconds: 3)
+          : const Duration(seconds: 15),
     );
     if (backendReply != null) {
       return backendReply;
     }
 
-    // 3. Secondary route: Direct Gemini REST API if user configured a local API key
-    final apiKey = await getApiKey();
-    if (apiKey != null && apiKey.trim().isNotEmpty) {
-      try {
-        final url = Uri.parse(
-          'https://generativelanguage.googleapis.com/v1beta/models/${AppConstants.geminiModel}:generateContent?key=${apiKey.trim()}',
-        );
-
-        final promptContext = '''
-${MindyAiRules.systemPrompt}
-
-User Name: ${userName ?? 'Friend'}
-Current Language: $language
-${recentVitals != null ? 'User Wellness & Check-in Context (only permitted self-reports & consented notes): $recentVitals' : ''}
-
-User Message: $userMessage
-''';
-
-        final response = await _client.post(
-          url,
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode({
-            'contents': [
-              {
-                'parts': [
-                  {'text': promptContext}
-                ]
-              }
-            ],
-            'generationConfig': {
-              'temperature': 0.7,
-              'maxOutputTokens': 400,
-            }
-          }),
-        ).timeout(const Duration(seconds: 10));
-
-        if (response.statusCode == 200) {
-          final data = jsonDecode(response.body);
-          final text = data['candidates']?[0]?['content']?['parts']?[0]?['text'];
-          if (text != null && text.toString().trim().isNotEmpty) {
-            return MindyAiResponse(
-              reply: text.toString().trim(),
-              provider: 'gemini-direct',
-            );
-          }
-        }
-      } catch (_) {
-        // Fallback smoothly to contextual offline AI engine
-      }
+    // 3. Secondary route: Direct Gemini REST API when a valid API key is configured
+    if (hasDirectKey) {
+      return await _tryDirectGemini(
+        apiKey: apiKey.trim(),
+        userMessage: userMessage,
+        language: language,
+        userName: userName,
+        history: history,
+        recentVitals: recentVitals,
+      );
     }
 
-    // 4. Empathetic multilingual intelligent offline fallback engine
+    // 4. Empathetic multilingual intelligent offline fallback engine (no API key / backend)
+    debugPrint(
+      '[MindyAI] apiKeyConfigured=false failureCategory=missing_key fallback=offline-fallback',
+    );
     await Future.delayed(const Duration(milliseconds: 650));
     final suggestedId = recentVitals?['suggestedActivityId']?.toString() ??
         _pickSuggestedActivityId(userMessage, recentVitals);
@@ -165,6 +242,7 @@ User Message: $userMessage
       suggestedActivityId: suggestedId,
       suggestedActivityTitle: suggestedTitle,
       provider: 'offline-fallback',
+      failureCategory: 'missing_key',
     );
   }
 
@@ -223,12 +301,213 @@ User Message: $userMessage
     }
   }
 
+  Future<MindyAiResponse> _tryDirectGemini({
+    required String apiKey,
+    required String userMessage,
+    required String language,
+    String? userName,
+    List<ChatMessage> history = const [],
+    Map<String, dynamic>? recentVitals,
+  }) async {
+    final cleanPrompt = userMessage.trim();
+    final trimmedHistory = history
+        .where((m) =>
+            m.id != 'welcome_1' &&
+            m.provider != 'connection-error' &&
+            m.text.trim().isNotEmpty)
+        .toList();
+    final recentSlice = trimmedHistory.length > 10
+        ? trimmedHistory.sublist(trimmedHistory.length - 10)
+        : trimmedHistory;
+
+    final contents = recentSlice
+        .map((m) => {
+              'role': m.isUser ? 'user' : 'model',
+              'parts': [
+                {'text': m.text.trim()}
+              ],
+            })
+        .toList();
+
+    if (contents.isEmpty ||
+        contents.last['role'] != 'user' ||
+        ((contents.last['parts'] as List).first as Map)['text'] !=
+            cleanPrompt) {
+      contents.add({
+        'role': 'user',
+        'parts': [
+          {'text': cleanPrompt}
+        ],
+      });
+    }
+
+    final languageInstruction = switch (language.toLowerCase()) {
+      'tamil' =>
+        'Respond naturally in Tamil using Tamil Unicode script (தமிழ்). Do NOT translate or switch to English unless the user explicitly asks.',
+      'tanglish' =>
+        'Respond naturally in conversational Tanglish (Tamil words written using English letters, warm and supportive).',
+      _ => 'Respond naturally in warm, empathetic English.',
+    };
+
+    final systemText = '''
+${MindyAiRules.systemPrompt}
+
+User Name: ${(userName != null && userName.trim().isNotEmpty) ? userName.trim() : 'Friend'}
+Current Language: $language
+Language Rule: $languageInstruction Preserve this language across follow-up messages unless the user switches.
+${recentVitals != null && recentVitals.isNotEmpty ? 'User Wellness & Check-in Context (only permitted self-reports & consented notes): $recentVitals' : ''}
+''';
+
+    String lastFailureCategory = 'network';
+
+    for (final model in AppConstants.geminiFallbackModels) {
+      final sw = Stopwatch()..start();
+      debugPrint(
+        '[MindyAI] requestStarted=true apiKeyConfigured=true selectedModel=$model',
+      );
+      try {
+        final url = Uri.parse(
+          'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey',
+        );
+        final payloadBytes = utf8.encode(jsonEncode({
+          'systemInstruction': {
+            'parts': [
+              {'text': systemText}
+            ],
+          },
+          'contents': contents,
+          'generationConfig': {
+            'temperature': 0.7,
+            'maxOutputTokens': 2048,
+          },
+        }));
+
+        final response = await _client
+            .post(
+              url,
+              headers: {'Content-Type': 'application/json; charset=utf-8'},
+              body: payloadBytes,
+            )
+            .timeout(const Duration(seconds: 22));
+
+        sw.stop();
+        debugPrint(
+          '[MindyAI] selectedModel=$model httpStatusCode=${response.statusCode} durationMs=${sw.elapsedMilliseconds}',
+        );
+
+        if (response.statusCode == 200) {
+          try {
+            final decodedBody =
+                utf8.decode(response.bodyBytes, allowMalformed: true);
+            final data = jsonDecode(decodedBody);
+            final parts = data['candidates']?[0]?['content']?['parts'] as List?;
+            final text = parts
+                ?.map((p) => p is Map ? (p['text']?.toString() ?? '') : '')
+                .join()
+                .trim();
+            if (text != null && text.isNotEmpty) {
+              debugPrint(
+                '[MindyAI] selectedModel=$model responseParsed=true durationMs=${sw.elapsedMilliseconds}',
+              );
+              return MindyAiResponse(
+                reply: text,
+                provider: 'gemini-direct',
+              );
+            }
+            lastFailureCategory = 'empty_response';
+            debugPrint(
+              '[MindyAI] selectedModel=$model responseParsed=false failureCategory=empty_response durationMs=${sw.elapsedMilliseconds}',
+            );
+          } catch (_) {
+            lastFailureCategory = 'parse_error';
+            debugPrint(
+              '[MindyAI] selectedModel=$model responseParsed=false failureCategory=parse_error durationMs=${sw.elapsedMilliseconds}',
+            );
+          }
+        } else if (response.statusCode == 401 || response.statusCode == 403) {
+          lastFailureCategory = 'auth';
+          debugPrint(
+            '[MindyAI] selectedModel=$model responseParsed=false failureCategory=auth durationMs=${sw.elapsedMilliseconds}',
+          );
+          break;
+        } else if (response.statusCode == 429) {
+          lastFailureCategory = 'quota';
+          debugPrint(
+            '[MindyAI] selectedModel=$model responseParsed=false failureCategory=quota durationMs=${sw.elapsedMilliseconds}',
+          );
+          break;
+        } else if (response.statusCode == 404) {
+          lastFailureCategory = 'model_not_found';
+          debugPrint(
+            '[MindyAI] selectedModel=$model responseParsed=false failureCategory=model_not_found durationMs=${sw.elapsedMilliseconds}',
+          );
+        } else {
+          lastFailureCategory = 'server_error';
+          debugPrint(
+            '[MindyAI] selectedModel=$model responseParsed=false failureCategory=server_error durationMs=${sw.elapsedMilliseconds}',
+          );
+        }
+      } on TimeoutException {
+        sw.stop();
+        lastFailureCategory = 'timeout';
+        debugPrint(
+          '[MindyAI] selectedModel=$model responseParsed=false failureCategory=timeout durationMs=${sw.elapsedMilliseconds}',
+        );
+      } catch (_) {
+        sw.stop();
+        lastFailureCategory = 'network';
+        debugPrint(
+          '[MindyAI] selectedModel=$model responseParsed=false failureCategory=network durationMs=${sw.elapsedMilliseconds}',
+        );
+      }
+    }
+
+    return MindyAiResponse(
+      reply: _connectionErrorReply(language, lastFailureCategory),
+      provider: 'connection-error',
+      failureCategory: lastFailureCategory,
+    );
+  }
+
+  String _connectionErrorReply(String language, String failureCategory) {
+    final code = mapLanguageCode(language);
+    if (code == 'ta') {
+      return switch (failureCategory) {
+        'auth' =>
+          'Gemini API திறவுகோல் (API key) அங்கீகரிக்கப்படவில்லை. Profile Settings-ல் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.',
+        'quota' =>
+          'Gemini API பயன்பாட்டு வரம்பு தற்காலிகமாக நிறைவடைந்துள்ளது. சிறிது நேரம் கழித்து மீண்டும் முயற்சிக்கவும்.',
+        _ =>
+          'Live Mindy AI-உடன் இப்போது இணைக்க முடியவில்லை ($failureCategory). இணைய இணைப்பைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.',
+      };
+    }
+    if (code == 'tanglish') {
+      return switch (failureCategory) {
+        'auth' =>
+          'Gemini API key authenticate aagala. Profile Settings-la check pannitu thirumba try pannunga.',
+        'quota' =>
+          'Gemini API rate limit reach aayiduchi. Konjam neram kazhichu thirumba try pannunga.',
+        _ =>
+          'Live Mindy AI kooda ippo connect aaga mudiyala ($failureCategory). Internet check pannitu Retry press pannunga.',
+      };
+    }
+    return switch (failureCategory) {
+      'auth' =>
+        'Gemini API authentication failed. Please verify your API key in Profile Settings and retry.',
+      'quota' =>
+        'Gemini API rate limit was reached. Please wait a moment and tap Retry.',
+      _ =>
+        'Could not reach Live Mindy AI right now ($failureCategory). Please check your connection and tap Retry.',
+    };
+  }
+
   Future<MindyAiResponse?> _tryFastApiChat({
     required String userMessage,
     required String language,
     String? userName,
     List<ChatMessage> history = const [],
     Map<String, dynamic>? recentVitals,
+    Duration timeout = const Duration(seconds: 15),
   }) async {
     try {
       final cleanPrompt = userMessage.trim();
@@ -303,7 +582,7 @@ User Message: $userMessage
       final res = await _apiClient.post(
         AppConstants.endpointChat,
         body,
-        timeout: const Duration(seconds: 15),
+        timeout: timeout,
       );
 
       final reply = res['reply']?.toString().trim();

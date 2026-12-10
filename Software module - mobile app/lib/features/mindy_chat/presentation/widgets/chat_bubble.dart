@@ -7,12 +7,14 @@ import '../../domain/chat_message_model.dart';
 class ChatBubble extends StatelessWidget {
   final ChatMessage message;
   final VoidCallback? onSpeakTap;
+  final VoidCallback? onRetryTap;
   final Function(String activityId)? onLaunchActivity;
 
   const ChatBubble({
     super.key,
     required this.message,
     this.onSpeakTap,
+    this.onRetryTap,
     this.onLaunchActivity,
   });
 
@@ -156,9 +158,11 @@ class ChatBubble extends StatelessWidget {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                           decoration: BoxDecoration(
-                            color: message.isFallback
-                                ? AppColors.warningOrange.withOpacity(0.15)
-                                : AppColors.primary.withOpacity(0.12),
+                            color: message.provider == 'connection-error'
+                                ? AppColors.errorRed.withOpacity(0.14)
+                                : (message.isFallback
+                                    ? AppColors.warningOrange.withOpacity(0.15)
+                                    : AppColors.primary.withOpacity(0.12)),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
@@ -166,9 +170,44 @@ class ChatBubble extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 9.5,
                               fontWeight: FontWeight.w600,
-                              color: message.isFallback
-                                  ? const Color(0xFFD97706)
-                                  : AppColors.primary,
+                              color: message.provider == 'connection-error'
+                                  ? AppColors.errorRed
+                                  : (message.isFallback
+                                      ? const Color(0xFFD97706)
+                                      : AppColors.primary),
+                            ),
+                          ),
+                        ),
+                      if (!isUser &&
+                          message.provider == 'connection-error' &&
+                          onRetryTap != null)
+                        GestureDetector(
+                          onTap: onRetryTap,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: AppColors.errorRed.withOpacity(0.12),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.refresh_rounded,
+                                  size: 12,
+                                  color: AppColors.errorRed,
+                                ),
+                                SizedBox(width: 4),
+                                Text(
+                                  'Retry',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.errorRed,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),

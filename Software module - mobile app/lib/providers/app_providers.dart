@@ -32,6 +32,7 @@ import '../repositories/mood_repository.dart';
 import '../repositories/reflection_repository.dart';
 import '../repositories/video_checkin_repository.dart';
 import '../repositories/wearable_repository.dart';
+import '../services/ai/gemini_ai_service.dart';
 import '../services/api/api_client.dart';
 import '../services/api/fastapi_digital_twin_service.dart';
 import '../services/firebase/firebase_config.dart';
@@ -1373,6 +1374,7 @@ class MindyChatState {
   final String selectedLanguage;
   final String? voiceError;
   final String? lastAiProvider;
+  final String? lastFailureCategory;
 
   const MindyChatState({
     this.messages = const [],
@@ -1381,6 +1383,7 @@ class MindyChatState {
     this.selectedLanguage = 'English',
     this.voiceError,
     this.lastAiProvider,
+    this.lastFailureCategory,
   });
 
   MindyChatState copyWith({
@@ -1390,7 +1393,9 @@ class MindyChatState {
     String? selectedLanguage,
     String? voiceError,
     String? lastAiProvider,
+    String? lastFailureCategory,
     bool clearVoiceError = false,
+    bool clearFailureCategory = false,
   }) {
     return MindyChatState(
       messages: messages ?? this.messages,
@@ -1399,6 +1404,9 @@ class MindyChatState {
       selectedLanguage: selectedLanguage ?? this.selectedLanguage,
       voiceError: clearVoiceError ? null : (voiceError ?? this.voiceError),
       lastAiProvider: lastAiProvider ?? this.lastAiProvider,
+      lastFailureCategory: clearFailureCategory
+          ? null
+          : (lastFailureCategory ?? this.lastFailureCategory),
     );
   }
 }
@@ -1450,6 +1458,7 @@ class MindyChatController extends StateNotifier<MindyChatState> {
   Future<void> loadChat() async {
     final history = await _repo.getMessages(_userId);
     if (!mounted) return;
+    if (state.messages.isNotEmpty || state.isTyping) return;
     if (history.isEmpty) {
       state = state.copyWith(
         messages: ChatMessage.initialGreeting(_userName, state.selectedLanguage),
@@ -1460,7 +1469,7 @@ class MindyChatController extends StateNotifier<MindyChatState> {
   }
 
   Future<void> sendMessage(String text) async {
-    if (text.trim().isEmpty) return;
+    if (text.trim().isEmpty || state.isTyping) return;
 
     final userMsg = ChatMessage(
       id: 'msg_${DateTime.now().millisecondsSinceEpoch}',
@@ -1470,47 +1479,59 @@ class MindyChatController extends StateNotifier<MindyChatState> {
       language: state.selectedLanguage,
     );
 
+    var vitalsContext = <String, dynamic>{};
+    try {
+      final moods = _ref.read(moodEntriesProvider);
+      final activities =
+          _ref.read(activityHistoryProvider).valueOrNull ?? const [];
+      final analysis = _ref.read(advancedWellnessAnalysisProvider);
+      final wearable = _ref.read(wearableProvider);
+      final twin = _ref.read(digitalTwinProvider).valueOrNull;
+      final garden = _ref.read(gardenStateProvider).valueOrNull;
+      final latestActivity = activities.isNotEmpty ? activities.first : null;
+      final latestScore = latestActivity?.contextSnapshot?['score'] as num?;
+
+      vitalsContext = <String, dynamic>{
+        ...analysis.mindyContext.toVitalsPayload(),
+        if (moods.isNotEmpty) 'mood': moods.first.mood,
+        if (moods.isNotEmpty && moods.first.stressLevel != null)
+          'stressLevel': moods.first.stressLevel,
+        'activitiesCount': activities.length,
+        if (latestActivity != null)
+          'recentActivity': latestActivity.activityTitle,
+        if (latestScore != null) 'recentGameScore': latestScore.toInt(),
+        if (twin != null) ...{
+          'twinWellbeing': twin.wellbeingScore.round(),
+          'emotionalTrend': twin.emotionalTrend,
+        },
+        if (garden != null) ...{
+          'gardenXP': garden.lifetimeGardenXP,
+          'gardenPlants': garden.plants.length,
+        },
+        if (wearable.latestReading != null &&
+            wearable.latestReading!.heartRate != null)
+          'heartRate': wearable.latestReading!.heartRate,
+      };
+    } catch (_) {}
+
     state = state.copyWith(
       messages: [...state.messages, userMsg],
       isTyping: true,
       clearVoiceError: true,
     );
-    await _repo.saveMessage(_userId, userMsg);
-
-    final moods = _ref.read(moodEntriesProvider);
-    final activities = _ref.read(activityHistoryProvider).valueOrNull ?? const [];
-    final analysis = _ref.read(advancedWellnessAnalysisProvider);
-    final wearable = _ref.read(wearableProvider);
-    final twin = _ref.read(digitalTwinProvider).valueOrNull;
-    final garden = _ref.read(gardenStateProvider).valueOrNull;
-    final latestActivity = activities.isNotEmpty ? activities.first : null;
-    final latestScore = latestActivity?.contextSnapshot?['score'] as num?;
-
-    final vitalsContext = <String, dynamic>{
-      ...analysis.mindyContext.toVitalsPayload(),
-      if (moods.isNotEmpty) 'mood': moods.first.mood,
-      if (moods.isNotEmpty && moods.first.stressLevel != null)
-        'stressLevel': moods.first.stressLevel,
-      'activitiesCount': activities.length,
-      if (latestActivity != null)
-        'recentActivity': latestActivity.activityTitle,
-      if (latestScore != null) 'recentGameScore': latestScore.toInt(),
-      if (twin != null) ...{
-        'twinWellbeing': twin.wellbeingScore.round(),
-        'emotionalTrend': twin.emotionalTrend,
-      },
-      if (garden != null) ...{
-        'gardenXP': garden.lifetimeGardenXP,
-        'gardenPlants': garden.plants.length,
-      },
-      if (wearable.latestReading != null && wearable.latestReading!.heartRate != null)
-        'heartRate': wearable.latestReading!.heartRate,
-    };
+    try {
+      await _repo.saveMessage(_userId, userMsg);
+    } catch (_) {}
 
     try {
+      final detectedLang =
+          GeminiAiService.detectLanguage(text, state.selectedLanguage);
+      if (mounted && detectedLang != state.selectedLanguage) {
+        state = state.copyWith(selectedLanguage: detectedLang);
+      }
       final aiRes = await _repo.getDetailedAiResponse(
         userMessage: text,
-        language: state.selectedLanguage,
+        language: detectedLang,
         userName: _userName,
         history: state.messages,
         vitals: vitalsContext,
@@ -1521,7 +1542,7 @@ class MindyChatController extends StateNotifier<MindyChatState> {
         text: aiRes.reply,
         isUser: false,
         timestamp: DateTime.now(),
-        language: state.selectedLanguage,
+        language: detectedLang,
         isCrisisAlert: aiRes.isCrisisAlert,
         suggestedActivityId: aiRes.suggestedActivityId,
         suggestedActivityTitle: aiRes.suggestedActivityTitle,
@@ -1533,11 +1554,87 @@ class MindyChatController extends StateNotifier<MindyChatState> {
           messages: [...state.messages, aiMsg],
           isTyping: false,
           lastAiProvider: aiRes.provider,
+          lastFailureCategory: aiRes.failureCategory,
+          clearFailureCategory: aiRes.failureCategory == null,
         );
       }
-      await _repo.saveMessage(_userId, aiMsg);
+      try {
+        await _repo.saveMessage(_userId, aiMsg);
+      } catch (_) {}
     } catch (_) {
-      if (mounted) state = state.copyWith(isTyping: false);
+      if (mounted) {
+        state = state.copyWith(
+          isTyping: false,
+          lastAiProvider: 'connection-error',
+          lastFailureCategory: 'network',
+        );
+      }
+    }
+  }
+
+  Future<void> retryLastFailedMessage() async {
+    if (state.isTyping || state.messages.isEmpty) return;
+    final lastMsg = state.messages.last;
+    if (lastMsg.isUser || lastMsg.provider != 'connection-error') return;
+
+    final withoutError = state.messages.sublist(0, state.messages.length - 1);
+    ChatMessage? lastUserMsg;
+    for (int i = withoutError.length - 1; i >= 0; i--) {
+      if (withoutError[i].isUser) {
+        lastUserMsg = withoutError[i];
+        break;
+      }
+    }
+    if (lastUserMsg == null) return;
+
+    state = state.copyWith(
+      messages: withoutError,
+      isTyping: true,
+      clearFailureCategory: true,
+    );
+
+    try {
+      final detectedLang = GeminiAiService.detectLanguage(
+        lastUserMsg.text,
+        state.selectedLanguage,
+      );
+      final aiRes = await _repo.getDetailedAiResponse(
+        userMessage: lastUserMsg.text,
+        language: detectedLang,
+        userName: _userName,
+        history: withoutError,
+      );
+      if (!mounted) return;
+      final aiMsg = ChatMessage(
+        id: 'ai_${DateTime.now().millisecondsSinceEpoch}',
+        text: aiRes.reply,
+        isUser: false,
+        timestamp: DateTime.now(),
+        language: detectedLang,
+        isCrisisAlert: aiRes.isCrisisAlert,
+        suggestedActivityId: aiRes.suggestedActivityId,
+        suggestedActivityTitle: aiRes.suggestedActivityTitle,
+        provider: aiRes.provider,
+      );
+      state = state.copyWith(
+        messages: [...withoutError, aiMsg],
+        isTyping: false,
+        selectedLanguage: detectedLang,
+        lastAiProvider: aiRes.provider,
+        lastFailureCategory: aiRes.failureCategory,
+        clearFailureCategory: aiRes.failureCategory == null,
+      );
+      try {
+        await _repo.saveMessage(_userId, aiMsg);
+      } catch (_) {}
+    } catch (_) {
+      if (mounted) {
+        state = state.copyWith(
+          isTyping: false,
+          lastAiProvider: 'connection-error',
+          lastFailureCategory: 'network',
+        );
+      }
     }
   }
 

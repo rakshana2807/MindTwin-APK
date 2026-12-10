@@ -31,6 +31,7 @@ class ChatMessage {
     if (isUser || provider == null) return null;
     final p = provider!.toLowerCase();
     if (p == 'safety-protocol') return 'Safety Support';
+    if (p == 'connection-error') return 'Connection Error';
     if (p == 'offline-fallback') return 'Offline Fallback';
     if (p.contains('contextual')) return 'Built-in Companion';
     if (p.contains('gemini') || p.contains('groq')) return 'Live AI';
