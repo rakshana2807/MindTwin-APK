@@ -335,7 +335,7 @@ void main() {
       );
       await tester.pump();
       expect(find.byType(SeniorHomeScreen), findsOneWidget);
-      expect(find.text('Senior Wellness Sanctuary'), findsOneWidget);
+      expect(find.text('Concept 07 · Warm Sunrise'), findsOneWidget);
     });
 
     test('7. Real FirebaseAuthService registration succeeds for 30 Nov 2015, 2012, 2011, 1981, 1980 & stores ageCategory',

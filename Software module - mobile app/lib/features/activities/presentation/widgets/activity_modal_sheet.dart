@@ -89,23 +89,39 @@ class _ActivityModalSheetState extends State<ActivityModalSheet> {
   bool get _isChild =>
       Theme.of(context).scaffoldBackgroundColor == const Color(0xFF100B24);
 
+  bool get _isSenior =>
+      Theme.of(context).scaffoldBackgroundColor == const Color(0xFFFFF9F2);
+
   Widget _buildIntro() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isChild = _isChild;
-    final accent = isChild ? const Color(0xFFA855F7) : AppColors.primary;
-    final ctaBg = isChild ? const Color(0xFF6D28D9) : AppColors.primary;
+    final isSenior = _isSenior;
+    final accent = isChild
+        ? const Color(0xFFA855F7)
+        : (isSenior ? const Color(0xFFEA580C) : AppColors.primary);
+    final ctaBg = isChild
+        ? const Color(0xFF6D28D9)
+        : (isSenior ? const Color(0xFFEA580C) : AppColors.primary);
     final surfaceBg = isChild
         ? const Color(0xFF25194B)
-        : (isDark ? AppColors.darkSurface : AppColors.surface);
+        : (isSenior
+            ? const Color(0xFFFFEDD5)
+            : (isDark ? AppColors.darkSurface : AppColors.surface));
     final borderCol = isChild
         ? const Color(0xFF6D4AFF).withValues(alpha: 0.4)
-        : (isDark ? AppColors.darkDivider : AppColors.divider);
+        : (isSenior
+            ? const Color(0xFFFED7AA)
+            : (isDark ? AppColors.darkDivider : AppColors.divider));
     final textPrimary = isChild
         ? Colors.white
-        : (isDark ? AppColors.darkTextPrimary : const Color(0xFF24243A));
+        : (isSenior
+            ? const Color(0xFF3A2210)
+            : (isDark ? AppColors.darkTextPrimary : const Color(0xFF24243A)));
     final textSecondary = isChild
         ? const Color(0xFFD8C8F2)
-        : (isDark ? AppColors.darkTextSecondary : const Color(0xFF4B5563));
+        : (isSenior
+            ? const Color(0xFF7C4A2D)
+            : (isDark ? AppColors.darkTextSecondary : const Color(0xFF4B5563)));
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -744,13 +760,16 @@ class _ActivityModalSheetState extends State<ActivityModalSheet> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isChild = _isChild;
+    final isSenior = _isSenior;
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     return Container(
       padding: EdgeInsets.fromLTRB(22, 22, 22, 22 + bottomInset),
       decoration: BoxDecoration(
         color: isChild
             ? const Color(0xFF1A1238)
-            : (isDark ? AppColors.darkCard : Colors.white),
+            : (isSenior
+                ? const Color(0xFFFFF9F2)
+                : (isDark ? AppColors.darkCard : Colors.white)),
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
       child: SingleChildScrollView(

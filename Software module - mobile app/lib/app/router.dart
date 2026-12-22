@@ -40,24 +40,35 @@ import '../features/child_dashboard/presentation/screens/child_mood_checkin_scre
 import '../features/child_dashboard/presentation/screens/child_my_parents_screen.dart';
 import '../features/child_dashboard/presentation/screens/child_subpages.dart';
 import '../features/child_dashboard/presentation/screens/child_video_checkin_screen.dart';
+import '../features/senior_dashboard/presentation/screens/senior_activities_screen.dart';
+import '../features/senior_dashboard/presentation/screens/senior_garden_screen.dart';
+import '../features/senior_dashboard/presentation/screens/senior_insights_reports_screen.dart';
+import '../features/senior_dashboard/presentation/screens/senior_mindy_voice_screen.dart';
+import '../features/senior_dashboard/presentation/screens/senior_mood_checkin_screen.dart';
+import '../features/senior_dashboard/presentation/screens/senior_more_screens.dart';
+import '../features/senior_dashboard/presentation/screens/senior_video_checkin_screen.dart';
 
 class _RouterAuthNotifier extends ChangeNotifier {
   void refresh() => notifyListeners();
 }
 
-class _ChildAwareRoute extends ConsumerWidget {
+class _AgeAwareRoute extends ConsumerWidget {
   final WidgetBuilder childBuilder;
+  final WidgetBuilder seniorBuilder;
   final WidgetBuilder standardBuilder;
 
-  const _ChildAwareRoute({
+  const _AgeAwareRoute({
     required this.childBuilder,
+    required this.seniorBuilder,
     required this.standardBuilder,
   });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isChild = ref.watch(isChildDashboardActiveProvider);
-    return isChild ? childBuilder(context) : standardBuilder(context);
+    final category = ref.watch(userAgeCategoryProvider);
+    if (category == AgeCategory.child) return childBuilder(context);
+    if (category == AgeCategory.senior) return seniorBuilder(context);
+    return standardBuilder(context);
   }
 }
 
@@ -196,9 +207,11 @@ GoRouter createAppRouter({
       parentNavigatorKey: rootNavigatorKey,
       builder: (context, state) {
         final preselect = state.uri.queryParameters['preselect'];
-        return _ChildAwareRoute(
+        return _AgeAwareRoute(
           childBuilder: (_) =>
               ChildMoodCheckinScreen(preselectedMood: preselect),
+          seniorBuilder: (_) =>
+              SeniorMoodCheckinScreen(preselectedMood: preselect),
           standardBuilder: (_) =>
               MoodCheckinScreen(preselectedMood: preselect),
         );
@@ -207,48 +220,54 @@ GoRouter createAppRouter({
     GoRoute(
       path: '/mood-history',
       parentNavigatorKey: rootNavigatorKey,
-      builder: (context, state) => _ChildAwareRoute(
+      builder: (context, state) => _AgeAwareRoute(
         childBuilder: (_) => const ChildMoodHistoryScreen(),
+        seniorBuilder: (_) => const SeniorMoodHistoryScreen(),
         standardBuilder: (_) => const MoodHistoryScreen(),
       ),
     ),
     GoRoute(
       path: '/wearable-scan',
       parentNavigatorKey: rootNavigatorKey,
-      builder: (context, state) => _ChildAwareRoute(
+      builder: (context, state) => _AgeAwareRoute(
         childBuilder: (_) => const ChildSensorsScreen(),
+        seniorBuilder: (_) => const SeniorSensorsScreen(),
         standardBuilder: (_) => const WearableScanScreen(),
       ),
     ),
     GoRoute(
       path: '/digital-twin-details',
       parentNavigatorKey: rootNavigatorKey,
-      builder: (context, state) => _ChildAwareRoute(
+      builder: (context, state) => _AgeAwareRoute(
         childBuilder: (_) => const ChildDigitalTwinScreen(),
+        seniorBuilder: (_) => const SeniorDigitalTwinScreen(),
         standardBuilder: (_) => const DigitalTwinScreen(),
       ),
     ),
     GoRoute(
       path: '/edit-profile',
       parentNavigatorKey: rootNavigatorKey,
-      builder: (context, state) => _ChildAwareRoute(
+      builder: (context, state) => _AgeAwareRoute(
         childBuilder: (_) => const ChildEditProfileScreen(),
+        seniorBuilder: (_) => const SeniorEditProfileScreen(),
         standardBuilder: (_) => const EditProfileScreen(),
       ),
     ),
     GoRoute(
       path: '/video-checkin',
       parentNavigatorKey: rootNavigatorKey,
-      builder: (context, state) => _ChildAwareRoute(
+      builder: (context, state) => _AgeAwareRoute(
         childBuilder: (_) => const ChildVideoCheckinScreen(),
+        seniorBuilder: (_) => const SeniorVideoCheckinScreen(),
         standardBuilder: (_) => const VideoCheckinScreen(),
       ),
     ),
     GoRoute(
       path: '/video-history',
       parentNavigatorKey: rootNavigatorKey,
-      builder: (context, state) => _ChildAwareRoute(
+      builder: (context, state) => _AgeAwareRoute(
         childBuilder: (_) => const ChildVideoHistoryScreen(),
+        seniorBuilder: (_) => const SeniorVideoHistoryScreen(),
         standardBuilder: (_) => const VideoCheckinHistoryScreen(),
       ),
     ),
@@ -306,6 +325,32 @@ GoRouter createAppRouter({
       parentNavigatorKey: rootNavigatorKey,
       builder: (context, state) => const ChildMeditationScreen(),
     ),
+    // Senior Dashboard routes
+    GoRoute(
+      path: '/senior/meditation',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (context, state) => const SeniorMeditationScreen(),
+    ),
+    GoRoute(
+      path: '/senior/family',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (context, state) => const SeniorFamilySupportScreen(),
+    ),
+    GoRoute(
+      path: '/senior/notifications',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (context, state) => const SeniorNotificationsScreen(),
+    ),
+    GoRoute(
+      path: '/senior/reports',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (context, state) => const SeniorReportsScreen(),
+    ),
+    GoRoute(
+      path: '/senior/language',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (context, state) => const SeniorLanguageScreen(),
+    ),
     // Stateful Shell Route for 7 Website Navigation Tabs
     StatefulShellRoute.indexedStack(
       builder: (context, state, navigationShell) {
@@ -328,8 +373,9 @@ GoRouter createAppRouter({
           routes: [
             GoRoute(
               path: '/mindy-chat',
-              builder: (context, state) => _ChildAwareRoute(
+              builder: (context, state) => _AgeAwareRoute(
                 childBuilder: (_) => const ChildMindyChatScreen(),
+                seniorBuilder: (_) => const SeniorMindyVoiceScreen(),
                 standardBuilder: (_) => const MindyChatScreen(),
               ),
             ),
@@ -341,8 +387,9 @@ GoRouter createAppRouter({
           routes: [
             GoRoute(
               path: '/garden',
-              builder: (context, state) => _ChildAwareRoute(
+              builder: (context, state) => _AgeAwareRoute(
                 childBuilder: (_) => const ChildDigitalGardenScreen(),
+                seniorBuilder: (_) => const SeniorGardenScreen(),
                 standardBuilder: (_) => const DigitalGardenScreen(),
               ),
             ),
@@ -354,8 +401,9 @@ GoRouter createAppRouter({
           routes: [
             GoRoute(
               path: '/activities',
-              builder: (context, state) => _ChildAwareRoute(
+              builder: (context, state) => _AgeAwareRoute(
                 childBuilder: (_) => const ChildActivitiesScreen(),
+                seniorBuilder: (_) => const SeniorActivitiesScreen(),
                 standardBuilder: (_) => const ActivitiesHubScreen(),
               ),
             ),
@@ -367,8 +415,9 @@ GoRouter createAppRouter({
           routes: [
             GoRoute(
               path: '/wearable',
-              builder: (context, state) => _ChildAwareRoute(
+              builder: (context, state) => _AgeAwareRoute(
                 childBuilder: (_) => const ChildSensorsScreen(),
+                seniorBuilder: (_) => const SeniorSensorsScreen(),
                 standardBuilder: (_) => const WearableScanScreen(),
               ),
             ),
@@ -380,8 +429,9 @@ GoRouter createAppRouter({
           routes: [
             GoRoute(
               path: '/insights',
-              builder: (context, state) => _ChildAwareRoute(
+              builder: (context, state) => _AgeAwareRoute(
                 childBuilder: (_) => const ChildInsightsScreen(),
+                seniorBuilder: (_) => const SeniorInsightsScreen(),
                 standardBuilder: (_) => const InsightsScreen(),
               ),
             ),

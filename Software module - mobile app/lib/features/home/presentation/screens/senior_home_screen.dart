@@ -2,205 +2,135 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../providers/app_providers.dart';
+import '../../../senior_dashboard/presentation/theme/senior_colors.dart';
+import '../../../senior_dashboard/presentation/theme/senior_text_styles.dart';
+import '../../../senior_dashboard/presentation/widgets/senior_widgets.dart';
 
-/// Dedicated Senior Citizen Dashboard (Age > 45).
-/// High-contrast calm sage & warm cream palette, large readable typography,
-/// voice-first Mindy support, and full access to real MindTwin providers.
+/// Concept 07 – Warm Sunrise Senior Home Dashboard
 class SeniorHomeScreen extends ConsumerWidget {
   const SeniorHomeScreen({super.key});
-
-  static const Color _bgCream = Color(0xFFF6F7F4);
-  static const Color _cardWhite = Color(0xFFFFFFFF);
-  static const Color _sageDeep = Color(0xFF1F4E46);
-  static const Color _sageAccent = Color(0xFF2E7D6B);
-  static const Color _sageSoft = Color(0xFFE4F0EC);
-  static const Color _textDark = Color(0xFF1A2421);
-  static const Color _textMuted = Color(0xFF4B5E58);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(currentUserProvider);
     final moods = ref.watch(moodEntriesProvider);
-    final wearable = ref.watch(wearableProvider);
-    final xp = ref.watch(userXpProvider);
     final lang = ref.watch(mindyChatProvider).selectedLanguage;
+    final l10n = SeniorL10n(lang);
 
     final firstName = (user?.fullName.trim().isNotEmpty ?? false)
         ? user!.fullName.trim().split(' ').first
         : 'Friend';
-    final latestMood = moods.isNotEmpty ? moods.first.mood : null;
-    final latestReading = wearable.latestReading;
+    final latestMood = moods.isNotEmpty ? moods.first.mood : 'Bright';
 
     return Scaffold(
-      backgroundColor: _bgCream,
+      backgroundColor: SeniorColors.mainBg,
       body: SafeArea(
         bottom: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 100),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 110),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
+              constraints: const BoxConstraints(maxWidth: 460),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Header
+                  // Top Header matching Concept 07 PNG
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
+                      GestureDetector(
+                        onTap: () => context.go('/profile'),
+                        child: Container(
+                          width: 52,
+                          height: 52,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: SeniorColors.lightOrangeSurface,
+                            border: Border.all(
+                              color: SeniorColors.secondaryBorder,
+                              width: 2,
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.person_rounded,
+                            size: 30,
+                            color: SeniorColors.deepOrange,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Senior Wellness Sanctuary',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
-                                color: _sageAccent,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
                             Text(
-                              'Hello, $firstName',
+                              'Concept 07 · Warm Sunrise',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 26,
-                                fontWeight: FontWeight.w800,
-                                color: _textDark,
-                              ),
+                              style: SeniorTextStyles.label(12),
+                            ),
+                            Text(
+                              '${l10n.riseAndShine} $firstName ☀️',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: SeniorTextStyles.heading(22),
                             ),
                           ],
                         ),
                       ),
-                      IconButton.filledTonal(
-                        onPressed: () {
-                          ref.read(voiceServiceProvider).speakText(
-                                'Hello $firstName. How are you feeling today? Tap Check In or Talk to Mindy whenever you are ready.',
-                                lang,
-                              );
-                        },
-                        style: IconButton.styleFrom(
-                          backgroundColor: _sageSoft,
-                          foregroundColor: _sageDeep,
-                          minimumSize: const Size(52, 52),
+                      const SizedBox(width: 8),
+                      InkWell(
+                        onTap: () => context.push('/senior/language'),
+                        borderRadius: BorderRadius.circular(999),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: SeniorColors.lightOrangeSurface,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: SeniorColors.border),
+                          ),
+                          child: Text(
+                            l10n.shortLangCode,
+                            style: SeniorTextStyles.label(
+                              13,
+                              color: SeniorColors.deepOrange,
+                            ),
+                          ),
                         ),
-                        icon: const Icon(Icons.volume_up_rounded, size: 26),
-                        tooltip: 'Read Welcome Aloud',
+                      ),
+                      const SizedBox(width: 8),
+                      SeniorIconButton(
+                        icon: Icons.notifications_none_rounded,
+                        tooltip: 'Notifications',
+                        onTap: () => context.push('/senior/notifications'),
                       ),
                     ],
                   ),
                   const SizedBox(height: 18),
 
-                  // Voice-First Mindy Companion Card
+                  // Hero Sunrise Gradient Card
                   Container(
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
-                      color: _sageDeep,
-                      borderRadius: BorderRadius.circular(24),
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          SeniorColors.gradientStart,
+                          SeniorColors.gradientEnd,
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(26),
                       boxShadow: [
                         BoxShadow(
-                          color: _sageDeep.withOpacity(0.22),
-                          blurRadius: 18,
-                          offset: const Offset(0, 8),
+                          color: SeniorColors.primaryOrange.withOpacity(0.28),
+                          blurRadius: 20,
+                          offset: const Offset(0, 10),
                         ),
                       ],
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Row(
-                          children: [
-                            Icon(Icons.spa_rounded,
-                                color: Colors.white, size: 26),
-                            SizedBox(width: 10),
-                            Text(
-                              'Mindy Companion',
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          latestMood != null
-                              ? 'Last check-in: $latestMood. Take a calm moment whenever you like.'
-                              : 'How are you feeling today? Share by voice or tap.',
-                          style: const TextStyle(
-                            fontSize: 16,
-                            height: 1.4,
-                            color: Color(0xFFE2F1ED),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: SizedBox(
-                                height: 52,
-                                child: ElevatedButton.icon(
-                                  onPressed: () => context.push('/mood-checkin'),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: Colors.white,
-                                    foregroundColor: _sageDeep,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(16),
-                                    ),
-                                  ),
-                                  icon: const Icon(Icons.favorite_rounded),
-                                  label: const Text(
-                                    'Check In',
-                                    style: TextStyle(
-                                      fontSize: 15.5,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: SizedBox(
-                                height: 52,
-                                child: OutlinedButton.icon(
-                                  onPressed: () => context.go('/mindy-chat'),
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: Colors.white,
-                                    side: const BorderSide(
-                                      color: Colors.white70,
-                                      width: 1.4,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(16),
-                                    ),
-                                  ),
-                                  icon: const Icon(Icons.mic_rounded),
-                                  label: const Text(
-                                    'Talk to Mindy',
-                                    style: TextStyle(
-                                      fontSize: 15.5,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-
-                  // Wellness Vitals Summary
-                  Container(
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      color: _cardWhite,
-                      borderRadius: BorderRadius.circular(22),
-                      border: Border.all(color: _sageSoft, width: 1.5),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -208,77 +138,244 @@ class SeniorHomeScreen extends ConsumerWidget {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text(
-                              'Wellness Vitals',
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                                color: _textDark,
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
                               ),
-                            ),
-                            TextButton(
-                              onPressed: () => context.go('/wearable'),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(0.22),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
                               child: Text(
-                                wearable.isConnected ? 'Connected' : 'Connect Band',
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                  color: _sageAccent,
+                                'Mindy Voice · Listening',
+                                style: SeniorTextStyles.label(
+                                  12,
+                                  color: Colors.white,
                                 ),
                               ),
                             ),
+                            const Icon(
+                              Icons.wb_sunny_outlined,
+                              color: Colors.white,
+                              size: 24,
+                            ),
                           ],
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 14),
                         Text(
-                          latestReading != null
-                              ? 'Heart Rate: ${latestReading.heartRate?.toStringAsFixed(0) ?? '--'} bpm  •  SpO2: ${latestReading.spo2?.toStringAsFixed(0) ?? '--'}%'
-                              : 'No wearable connected. All MindTwin check-ins and Mindy guidance work without a device.',
-                          style: const TextStyle(
-                            fontSize: 15,
-                            height: 1.4,
-                            color: _textMuted,
+                          l10n.goodMorningTalk,
+                          style: SeniorTextStyles.heading(
+                            24,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 54,
+                          child: ElevatedButton.icon(
+                            onPressed: () => context.go('/mindy-chat'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              foregroundColor: SeniorColors.deepOrange,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                            ),
+                            icon: const Icon(Icons.mic_none_rounded, size: 22),
+                            label: Text(
+                              l10n.talkToMindy,
+                              style: SeniorTextStyles.title(
+                                16.5,
+                                color: SeniorColors.deepOrange,
+                              ),
+                            ),
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 16),
 
-                  // Large Clear Navigation Tiles
-                  GridView.count(
-                    crossAxisCount: 2,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 12,
-                    childAspectRatio: 1.25,
+                  // 2-Column Video Check-in & Mood Cards
+                  Row(
                     children: [
-                      _SeniorTile(
-                        icon: Icons.yard_rounded,
-                        title: 'Digital Garden',
-                        subtitle: '${xp.totalXP} XP grown',
-                        onTap: () => context.go('/garden'),
+                      Expanded(
+                        child: SeniorClayCard(
+                          onTap: () => context.push('/video-checkin'),
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(
+                                Icons.videocam_outlined,
+                                color: SeniorColors.primaryOrange,
+                                size: 26,
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                'Video Check-in',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: SeniorTextStyles.title(15.5),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Quick morning hello',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: SeniorTextStyles.body(12.5),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                      _SeniorTile(
-                        icon: Icons.self_improvement_rounded,
-                        title: 'Calm Practices',
-                        subtitle: 'Meditation & journals',
-                        onTap: () => context.go('/activities'),
-                      ),
-                      _SeniorTile(
-                        icon: Icons.insights_rounded,
-                        title: 'Health Insights',
-                        subtitle: 'Trends & PDF report',
-                        onTap: () => context.go('/insights'),
-                      ),
-                      _SeniorTile(
-                        icon: Icons.person_rounded,
-                        title: 'My Profile',
-                        subtitle: 'Language & settings',
-                        onTap: () => context.go('/profile'),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: SeniorClayCard(
+                          onTap: () => context.push('/mood-checkin'),
+                          backgroundColor: SeniorColors.lightOrangeSurface,
+                          borderColor: SeniorColors.secondaryBorder,
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(
+                                Icons.sentiment_satisfied_alt_rounded,
+                                color: SeniorColors.darkOrange,
+                                size: 26,
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                'Mood: $latestMood',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: SeniorTextStyles.title(15.5),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Tip: Morning Gratitude',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: SeniorTextStyles.body(12.5),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 14),
+
+                  // Morning Quote Card
+                  SeniorClayCard(
+                    onTap: () => context.push('/senior/notifications'),
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Morning Quote',
+                                style: SeniorTextStyles.label(12.5),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '“Each sunrise brings a fresh, gentle beginning.”',
+                                style: SeniorTextStyles.title(14.5),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'More →',
+                          style: SeniorTextStyles.label(13),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // 3x2 Quick Access Grid
+                  GridView.count(
+                    crossAxisCount: 3,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    crossAxisSpacing: 10,
+                    mainAxisSpacing: 10,
+                    childAspectRatio: 1.05,
+                    children: [
+                      _SeniorGridItem(
+                        icon: Icons.self_improvement_rounded,
+                        label: 'Meditation',
+                        onTap: () => context.push('/senior/meditation'),
+                      ),
+                      _SeniorGridItem(
+                        icon: Icons.spa_outlined,
+                        label: 'Activities',
+                        onTap: () => context.go('/activities'),
+                      ),
+                      _SeniorGridItem(
+                        icon: Icons.yard_outlined,
+                        label: 'Garden',
+                        onTap: () => context.go('/garden'),
+                      ),
+                      _SeniorGridItem(
+                        icon: Icons.insights_rounded,
+                        label: 'Insights',
+                        onTap: () => context.go('/insights'),
+                      ),
+                      _SeniorGridItem(
+                        icon: Icons.watch_outlined,
+                        label: 'Sensors',
+                        onTap: () => context.go('/wearable'),
+                      ),
+                      _SeniorGridItem(
+                        icon: Icons.description_outlined,
+                        label: 'Reports',
+                        onTap: () => context.push('/senior/reports'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Family Support Banner
+                  SeniorClayCard(
+                    onTap: () => context.push('/senior/family'),
+                    backgroundColor: SeniorColors.lightOrangeSurface,
+                    borderColor: SeniorColors.secondaryBorder,
+                    borderRadius: 999,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 14,
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.family_restroom_rounded,
+                          color: SeniorColors.deepOrange,
+                          size: 24,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            l10n.familySupport,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: SeniorTextStyles.title(15),
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          color: SeniorColors.deepOrange,
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -290,69 +387,36 @@ class SeniorHomeScreen extends ConsumerWidget {
   }
 }
 
-class _SeniorTile extends StatelessWidget {
+class _SeniorGridItem extends StatelessWidget {
   final IconData icon;
-  final String title;
-  final String subtitle;
+  final String label;
   final VoidCallback onTap;
 
-  const _SeniorTile({
+  const _SeniorGridItem({
     required this.icon,
-    required this.title,
-    required this.subtitle,
+    required this.label,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: SeniorHomeScreen._cardWhite,
-      borderRadius: BorderRadius.circular(20),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: SeniorHomeScreen._sageSoft,
-              width: 1.5,
-            ),
+    return SeniorClayCard(
+      onTap: onTap,
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
+      borderRadius: 20,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 26, color: SeniorColors.primaryOrange),
+          const SizedBox(height: 8),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: SeniorTextStyles.title(13),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Icon(icon, size: 30, color: SeniorHomeScreen._sageAccent),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: SeniorHomeScreen._textDark,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      color: SeniorHomeScreen._textMuted,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
+        ],
       ),
     );
   }

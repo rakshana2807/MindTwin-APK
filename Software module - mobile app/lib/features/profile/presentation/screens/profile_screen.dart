@@ -15,6 +15,7 @@ import '../../../digital_twin/presentation/widgets/twin_avatar_portrait.dart';
 import '../../../gamification/domain/gamification_models.dart';
 import '../../../child_dashboard/domain/child_dashboard_providers.dart';
 import '../../../child_dashboard/presentation/screens/child_profile_screen.dart';
+import '../../../senior_dashboard/presentation/screens/senior_more_screens.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -400,6 +401,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   Widget build(BuildContext context) {
     if (ref.watch(isChildDashboardActiveProvider)) {
       return const ChildProfileScreen();
+    }
+    if (ref.watch(isSeniorDashboardActiveProvider)) {
+      return const SeniorProfileScreen();
     }
     final user = ref.watch(authStateProvider).value;
     final charPref = ref.watch(characterPreferenceProvider);

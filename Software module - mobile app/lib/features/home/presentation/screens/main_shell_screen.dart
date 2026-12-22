@@ -11,6 +11,8 @@ import '../../../authentication/presentation/screens/complete_profile_screen.dar
 import '../../../child_dashboard/domain/child_dashboard_providers.dart';
 import '../../../child_dashboard/domain/child_l10n.dart';
 import '../../../child_dashboard/presentation/theme/child_clay_theme.dart';
+import '../../../senior_dashboard/presentation/theme/senior_colors.dart';
+import '../../../senior_dashboard/presentation/theme/senior_text_styles.dart';
 
 class MainShellScreen extends ConsumerWidget {
   final StatefulNavigationShell navigationShell;
@@ -91,6 +93,7 @@ class MainShellScreen extends ConsumerWidget {
     final user = authState.value;
     final isDemoMode = ref.watch(demoModeProvider);
     final isChildMode = ref.watch(isChildDashboardActiveProvider);
+    final isSeniorMode = ref.watch(isSeniorDashboardActiveProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final p = IcyNeumorphicPalette(isDark);
     final compact = MediaQuery.sizeOf(context).width < 360;
@@ -114,6 +117,118 @@ class MainShellScreen extends ConsumerWidget {
     if (user != null &&
         ref.watch(userAgeCategoryProvider) == AgeCategory.ineligible) {
       return const AgeEligibilityScreen();
+    }
+
+    if (isSeniorMode) {
+      final currentBranch = navigationShell.currentIndex;
+      const seniorBranches = [0, 1, 3, 2, 6];
+      const seniorItems = [
+        (icon: Icons.home_rounded, label: 'Home', branch: 0),
+        (icon: Icons.mic_none_rounded, label: 'Mindy', branch: 1),
+        (icon: Icons.spa_outlined, label: 'Wellness', branch: 3),
+        (icon: Icons.yard_outlined, label: 'Garden', branch: 2),
+        (icon: Icons.person_outline_rounded, label: 'Profile', branch: 6),
+      ];
+
+      return Scaffold(
+        backgroundColor: SeniorColors.mainBg,
+        body: Stack(
+          children: [
+            Column(
+              children: [
+                if (isDemoMode)
+                  SafeArea(
+                    bottom: false,
+                    child: DemoBanner(
+                      onSettingsTap: () => context.go('/profile'),
+                    ),
+                  ),
+                Expanded(child: navigationShell),
+              ],
+            ),
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: 12,
+              child: SafeArea(
+                top: false,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 440),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: SeniorColors.whiteCard,
+                        borderRadius: BorderRadius.circular(28),
+                        border: Border.all(color: SeniorColors.border, width: 1.4),
+                        boxShadow: [
+                          BoxShadow(
+                            color: SeniorColors.primaryOrange.withOpacity(0.12),
+                            blurRadius: 20,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceAround,
+                        children: [
+                          for (final item in seniorItems)
+                            Expanded(
+                              child: GestureDetector(
+                                onTap: () => _onTap(context, item.branch),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 8,
+                                    horizontal: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: (currentBranch == item.branch ||
+                                            (!seniorBranches.contains(currentBranch) &&
+                                                item.branch == 0))
+                                        ? SeniorColors.lightOrangeSurface
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        item.icon,
+                                        size: 24,
+                                        color: currentBranch == item.branch
+                                            ? SeniorColors.primaryOrange
+                                            : SeniorColors.secondaryText,
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        item.label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: SeniorTextStyles.label(
+                                          11.5,
+                                          color: currentBranch == item.branch
+                                              ? SeniorColors.primaryOrange
+                                              : SeniorColors.secondaryText,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
     }
 
     if (isChildMode) {
