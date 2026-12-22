@@ -5,7 +5,12 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/demo_banner.dart';
 import '../../../../core/widgets/icy_neumorphic_surface.dart';
 import '../../../../providers/app_providers.dart';
+import '../../../authentication/domain/age_category.dart';
+import '../../../authentication/presentation/screens/age_eligibility_screen.dart';
 import '../../../authentication/presentation/screens/complete_profile_screen.dart';
+import '../../../child_dashboard/domain/child_dashboard_providers.dart';
+import '../../../child_dashboard/domain/child_l10n.dart';
+import '../../../child_dashboard/presentation/theme/child_clay_theme.dart';
 
 class MainShellScreen extends ConsumerWidget {
   final StatefulNavigationShell navigationShell;
@@ -85,6 +90,7 @@ class MainShellScreen extends ConsumerWidget {
     final authState = ref.watch(authStateProvider);
     final user = authState.value;
     final isDemoMode = ref.watch(demoModeProvider);
+    final isChildMode = ref.watch(isChildDashboardActiveProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final p = IcyNeumorphicPalette(isDark);
     final compact = MediaQuery.sizeOf(context).width < 360;
@@ -103,6 +109,138 @@ class MainShellScreen extends ConsumerWidget {
 
     if (user != null && user.needsProfileCompletion) {
       return const CompleteProfileScreen();
+    }
+
+    if (user != null &&
+        ref.watch(userAgeCategoryProvider) == AgeCategory.ineligible) {
+      return const AgeEligibilityScreen();
+    }
+
+    if (isChildMode) {
+      final lang = ref.watch(mindyChatProvider).selectedLanguage;
+      final l10n = ChildL10n(lang);
+      final currentBranch = navigationShell.currentIndex;
+      const childBranches = [0, 1, 2, 3, 6];
+      final childItems = [
+        (icon: Icons.home_rounded, label: l10n.navHome, branch: 0),
+        (icon: Icons.smart_toy_rounded, label: l10n.navMindy, branch: 1),
+        (icon: Icons.yard_rounded, label: l10n.navGarden, branch: 2),
+        (icon: Icons.sports_esports_rounded, label: l10n.navActivities, branch: 3),
+        (icon: Icons.person_rounded, label: l10n.navProfile, branch: 6),
+      ];
+
+      return Scaffold(
+        backgroundColor: ChildClayColors.primaryBg,
+        body: Stack(
+          children: [
+            Column(
+              children: [
+                if (isDemoMode)
+                  SafeArea(
+                    bottom: false,
+                    child: DemoBanner(
+                      onSettingsTap: () => context.go('/profile'),
+                    ),
+                  ),
+                Expanded(child: navigationShell),
+              ],
+            ),
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: 12,
+              child: SafeArea(
+                top: false,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: ChildClayColors.secondaryBg.withOpacity(0.95),
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(
+                          color: ChildClayColors.outlineGlow.withOpacity(0.45),
+                          width: 1.2,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: ChildClayColors.primaryBg.withOpacity(0.85),
+                            blurRadius: 24,
+                            offset: const Offset(0, 10),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceAround,
+                        children: [
+                          for (final item in childItems)
+                            Expanded(
+                              child: GestureDetector(
+                                onTap: () => _onTap(context, item.branch),
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 180),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 8,
+                                    horizontal: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: (currentBranch == item.branch ||
+                                            (!childBranches.contains(currentBranch) &&
+                                                item.branch == 0))
+                                        ? ChildClayColors.primaryCta
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(18),
+                                    boxShadow: currentBranch == item.branch
+                                        ? [
+                                            BoxShadow(
+                                              color: ChildClayColors.neonPurple
+                                                  .withOpacity(0.45),
+                                              blurRadius: 14,
+                                            ),
+                                          ]
+                                        : null,
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        item.icon,
+                                        size: 22,
+                                        color: currentBranch == item.branch
+                                            ? ChildClayColors.whiteText
+                                            : ChildClayColors.lavenderText,
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        item.label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: ChildClayText.label(
+                                          11,
+                                          color: currentBranch == item.branch
+                                              ? ChildClayColors.whiteText
+                                              : ChildClayColors.lavenderText,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
     }
 
     return Scaffold(

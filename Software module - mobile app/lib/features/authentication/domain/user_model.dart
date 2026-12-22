@@ -1,4 +1,5 @@
 import '../../gamification/domain/gamification_models.dart';
+import 'age_category.dart';
 
 enum UserGender {
   female,
@@ -142,6 +143,7 @@ class UserModel {
       'age': age,
       if (dateOfBirth != null)
         'dateOfBirth': dateOfBirth!.toIso8601String().substring(0, 10),
+      'ageCategory': resolveAgeCategory(this).name,
       if (gender != null) 'gender': gender!.name,
       if (digitalTwinType != null) 'digitalTwinType': digitalTwinType,
       'profilePreferences': profilePreferences,

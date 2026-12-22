@@ -13,6 +13,11 @@ import 'package:mindtwin_ai/features/gamification/presentation/widgets/weekly_pr
 import 'package:mindtwin_ai/features/gamification/presentation/widgets/wellbeing_indicator_widget.dart';
 import 'package:mindtwin_ai/providers/app_providers.dart';
 import 'package:mindtwin_ai/services/firebase/firestore_service.dart';
+import '../../../authentication/domain/age_category.dart';
+import '../../../authentication/presentation/screens/age_eligibility_screen.dart';
+import '../../../child_dashboard/domain/child_dashboard_providers.dart';
+import '../../../child_dashboard/presentation/screens/child_home_screen.dart';
+import 'senior_home_screen.dart';
 import '../widgets/digital_garden_preview_card.dart';
 import '../widgets/mindy_cta_card.dart';
 import '../widgets/mood_checkin_quick_card.dart';
@@ -106,6 +111,17 @@ class HomeDashboardScreen extends ConsumerWidget {
           ),
         ),
       );
+    }
+
+    final ageCategory = ref.watch(userAgeCategoryProvider);
+    if (ageCategory == AgeCategory.ineligible) {
+      return const AgeEligibilityScreen();
+    }
+    if (ageCategory == AgeCategory.child) {
+      return const ChildHomeScreen();
+    }
+    if (ageCategory == AgeCategory.senior) {
+      return const SeniorHomeScreen();
     }
 
     // Never fall back to DemoBaseline for real users; only show neutral zero

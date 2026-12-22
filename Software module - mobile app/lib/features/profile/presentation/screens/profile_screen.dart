@@ -13,6 +13,8 @@ import '../../../../services/notifications/notification_service.dart';
 import '../../../digital_twin/presentation/widgets/twin_3d_viewer_widget.dart';
 import '../../../digital_twin/presentation/widgets/twin_avatar_portrait.dart';
 import '../../../gamification/domain/gamification_models.dart';
+import '../../../child_dashboard/domain/child_dashboard_providers.dart';
+import '../../../child_dashboard/presentation/screens/child_profile_screen.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -396,6 +398,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (ref.watch(isChildDashboardActiveProvider)) {
+      return const ChildProfileScreen();
+    }
     final user = ref.watch(authStateProvider).value;
     final charPref = ref.watch(characterPreferenceProvider);
     final xpSummary = ref.watch(userXpProvider);

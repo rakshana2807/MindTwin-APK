@@ -34,8 +34,8 @@ class Validators {
       return 'Age is required';
     }
     final age = int.tryParse(value.trim());
-    if (age == null || age < 12 || age > 120) {
-      return 'Please enter a realistic age (12 - 120)';
+    if (age == null || age < 0 || age > 120) {
+      return 'Please enter a realistic age (0 - 120)';
     }
     return null;
   }
@@ -55,8 +55,8 @@ class Validators {
         (today.month == birthDay.month && today.day < birthDay.day)) {
       age--;
     }
-    if (age < 12 || age > 120) {
-      return 'Age must be between 12 and 120 years';
+    if (age < 0 || age > 120) {
+      return 'Age must be between 0 and 120 years';
     }
     return null;
   }

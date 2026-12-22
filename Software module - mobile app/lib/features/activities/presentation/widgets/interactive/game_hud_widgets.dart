@@ -33,6 +33,15 @@ class WellnessGameHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isChild =
+        Theme.of(context).scaffoldBackgroundColor == const Color(0xFF100B24);
+    final accent = isChild ? const Color(0xFFA855F7) : AppColors.primary;
+    final pillBg = isChild
+        ? const Color(0xFF25194B)
+        : (isDark ? AppColors.darkSurface : const Color(0xFFF3F4F6));
+    final pillText = isChild
+        ? Colors.white
+        : (isDark ? AppColors.darkTextPrimary : const Color(0xFF374151));
     return Wrap(
       spacing: 8,
       runSpacing: 6,
@@ -42,14 +51,13 @@ class WellnessGameHeader extends StatelessWidget {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(
-            color: AppColors.primary.withValues(alpha: 0.14),
+            color: accent.withValues(alpha: 0.16),
             borderRadius: BorderRadius.circular(10),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.sports_esports_rounded,
-                  size: 14, color: AppColors.primary),
+              Icon(Icons.sports_esports_rounded, size: 14, color: accent),
               const SizedBox(width: 5),
               Flexible(
                 child: Text(
@@ -58,8 +66,9 @@ class WellnessGameHeader extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.bold,
-                    color:
-                        isDark ? AppColors.primaryLight : AppColors.primaryDark,
+                    color: isChild
+                        ? const Color(0xFF67E8F9)
+                        : (isDark ? AppColors.primaryLight : AppColors.primaryDark),
                   ),
                 ),
               ),
@@ -75,7 +84,7 @@ class WellnessGameHeader extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                 decoration: BoxDecoration(
-                  color: isDark ? AppColors.darkSurface : const Color(0xFFF3F4F6),
+                  color: pillBg,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
@@ -83,9 +92,7 @@ class WellnessGameHeader extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
-                    color: isDark
-                        ? AppColors.darkTextPrimary
-                        : const Color(0xFF374151),
+                    color: pillText,
                   ),
                 ),
               ),

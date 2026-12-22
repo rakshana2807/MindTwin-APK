@@ -86,8 +86,27 @@ class _ActivityModalSheetState extends State<ActivityModalSheet> {
     widget.onClose();
   }
 
+  bool get _isChild =>
+      Theme.of(context).scaffoldBackgroundColor == const Color(0xFF100B24);
+
   Widget _buildIntro() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isChild = _isChild;
+    final accent = isChild ? const Color(0xFFA855F7) : AppColors.primary;
+    final ctaBg = isChild ? const Color(0xFF6D28D9) : AppColors.primary;
+    final surfaceBg = isChild
+        ? const Color(0xFF25194B)
+        : (isDark ? AppColors.darkSurface : AppColors.surface);
+    final borderCol = isChild
+        ? const Color(0xFF6D4AFF).withValues(alpha: 0.4)
+        : (isDark ? AppColors.darkDivider : AppColors.divider);
+    final textPrimary = isChild
+        ? Colors.white
+        : (isDark ? AppColors.darkTextPrimary : const Color(0xFF24243A));
+    final textSecondary = isChild
+        ? const Color(0xFFD8C8F2)
+        : (isDark ? AppColors.darkTextSecondary : const Color(0xFF4B5563));
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -100,7 +119,7 @@ class _ActivityModalSheetState extends State<ActivityModalSheet> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.14),
+                  color: accent.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
@@ -110,8 +129,9 @@ class _ActivityModalSheetState extends State<ActivityModalSheet> {
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
-                    color:
-                        isDark ? AppColors.primaryLight : AppColors.primaryDark,
+                    color: isChild
+                        ? const Color(0xFF67E8F9)
+                        : (isDark ? AppColors.primaryLight : AppColors.primaryDark),
                   ),
                 ),
               ),
@@ -129,7 +149,7 @@ class _ActivityModalSheetState extends State<ActivityModalSheet> {
           style: TextStyle(
             fontSize: 22,
             fontWeight: FontWeight.bold,
-            color: isDark ? AppColors.darkTextPrimary : const Color(0xFF24243A),
+            color: textPrimary,
           ),
         ),
         const SizedBox(height: 8),
@@ -137,7 +157,7 @@ class _ActivityModalSheetState extends State<ActivityModalSheet> {
           widget.activity.details,
           style: TextStyle(
             fontSize: 14,
-            color: isDark ? AppColors.darkTextSecondary : const Color(0xFF4B5563),
+            color: textSecondary,
             height: 1.5,
           ),
         ),
@@ -145,22 +165,26 @@ class _ActivityModalSheetState extends State<ActivityModalSheet> {
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: isDark ? AppColors.darkSurface : AppColors.surface,
+            color: surfaceBg,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: isDark ? AppColors.darkDivider : AppColors.divider,
+              color: borderCol,
             ),
           ),
           child: Row(
             children: [
-              const Icon(Icons.spa_outlined, color: Color(0xFF10B981), size: 20),
+              Icon(
+                Icons.spa_outlined,
+                color: isChild ? const Color(0xFF67E8F9) : const Color(0xFF10B981),
+                size: 20,
+              ),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   widget.activity.benefitsSummary,
                   style: TextStyle(
                     fontSize: 12,
-                    color: isDark ? AppColors.darkTextPrimary : const Color(0xFF374151),
+                    color: textPrimary,
                   ),
                 ),
               ),
@@ -290,7 +314,7 @@ class _ActivityModalSheetState extends State<ActivityModalSheet> {
           child: ElevatedButton(
             onPressed: () => setState(() => _phase = 'active'),
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
+              backgroundColor: ctaBg,
               foregroundColor: Colors.white,
               minimumSize: const Size(double.infinity, 50),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -461,7 +485,9 @@ class _ActivityModalSheetState extends State<ActivityModalSheet> {
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
-                  color: isDark ? AppColors.darkTextPrimary : const Color(0xFF24243A),
+                  color: _isChild
+                      ? Colors.white
+                      : (isDark ? AppColors.darkTextPrimary : const Color(0xFF24243A)),
                 ),
               ),
             ),
@@ -479,6 +505,7 @@ class _ActivityModalSheetState extends State<ActivityModalSheet> {
 
   Widget _buildFeedback() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isChild = _isChild;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -493,7 +520,9 @@ class _ActivityModalSheetState extends State<ActivityModalSheet> {
             style: TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.bold,
-              color: isDark ? AppColors.darkTextPrimary : const Color(0xFF24243A),
+              color: isChild
+                  ? Colors.white
+                  : (isDark ? AppColors.darkTextPrimary : const Color(0xFF24243A)),
             ),
           ),
         ),
@@ -503,7 +532,9 @@ class _ActivityModalSheetState extends State<ActivityModalSheet> {
             'Completed in ${_elapsedSeconds}s — how did this session feel?',
             style: TextStyle(
               fontSize: 13,
-              color: isDark ? AppColors.darkTextSecondary : const Color(0xFF6B7280),
+              color: isChild
+                  ? const Color(0xFFD8C8F2)
+                  : (isDark ? AppColors.darkTextSecondary : const Color(0xFF6B7280)),
             ),
             textAlign: TextAlign.center,
           ),
@@ -634,7 +665,7 @@ class _ActivityModalSheetState extends State<ActivityModalSheet> {
           child: ElevatedButton(
             onPressed: _submitFeedback,
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
+              backgroundColor: _isChild ? const Color(0xFF6D28D9) : AppColors.primary,
               foregroundColor: Colors.white,
               minimumSize: const Size(double.infinity, 50),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -712,11 +743,14 @@ class _ActivityModalSheetState extends State<ActivityModalSheet> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isChild = _isChild;
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     return Container(
       padding: EdgeInsets.fromLTRB(22, 22, 22, 22 + bottomInset),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkCard : Colors.white,
+        color: isChild
+            ? const Color(0xFF1A1238)
+            : (isDark ? AppColors.darkCard : Colors.white),
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
       child: SingleChildScrollView(

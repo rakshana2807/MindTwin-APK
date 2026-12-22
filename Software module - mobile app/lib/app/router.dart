@@ -2,8 +2,10 @@ import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../features/authentication/domain/age_category.dart';
 import '../features/authentication/domain/user_model.dart';
 import '../providers/app_providers.dart';
+import '../features/authentication/presentation/screens/age_eligibility_screen.dart';
 import '../features/authentication/presentation/screens/complete_profile_screen.dart';
 import '../features/authentication/presentation/screens/forgot_password_screen.dart';
 import '../features/authentication/presentation/screens/login_screen.dart';
@@ -28,9 +30,35 @@ import '../features/video_checkins/presentation/screens/video_checkin_detail_scr
 import '../features/video_checkins/presentation/screens/video_checkin_history_screen.dart';
 import '../features/video_checkins/presentation/screens/video_checkin_screen.dart';
 import '../features/wearable/presentation/screens/wearable_scan_screen.dart';
+import '../features/child_dashboard/domain/child_dashboard_providers.dart';
+import '../features/child_dashboard/presentation/screens/child_activities_screen.dart';
+import '../features/child_dashboard/presentation/screens/child_extra_screens.dart';
+import '../features/child_dashboard/presentation/screens/child_garden_screen.dart';
+import '../features/child_dashboard/presentation/screens/child_insights_screen.dart';
+import '../features/child_dashboard/presentation/screens/child_mindy_chat_screen.dart';
+import '../features/child_dashboard/presentation/screens/child_mood_checkin_screen.dart';
+import '../features/child_dashboard/presentation/screens/child_my_parents_screen.dart';
+import '../features/child_dashboard/presentation/screens/child_subpages.dart';
+import '../features/child_dashboard/presentation/screens/child_video_checkin_screen.dart';
 
 class _RouterAuthNotifier extends ChangeNotifier {
   void refresh() => notifyListeners();
+}
+
+class _ChildAwareRoute extends ConsumerWidget {
+  final WidgetBuilder childBuilder;
+  final WidgetBuilder standardBuilder;
+
+  const _ChildAwareRoute({
+    required this.childBuilder,
+    required this.standardBuilder,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isChild = ref.watch(isChildDashboardActiveProvider);
+    return isChild ? childBuilder(context) : standardBuilder(context);
+  }
 }
 
 const Set<String> _publicAuthRoutes = {
@@ -109,6 +137,17 @@ GoRouter createAppRouter({
               return loc == '/complete-profile' ? null : '/complete-profile';
             }
 
+            final ageCategory = resolveAgeCategory(user);
+            if (ageCategory == AgeCategory.ineligible) {
+              if (loc == '/age-eligibility' || loc == '/edit-profile') {
+                return null;
+              }
+              return '/age-eligibility';
+            }
+            if (loc == '/age-eligibility') {
+              return '/home';
+            }
+
             if (_publicAuthRoutes.contains(loc) || loc == '/complete-profile') {
               final target = pendingDeepLink;
               pendingDeepLink = null;
@@ -142,6 +181,10 @@ GoRouter createAppRouter({
       path: '/complete-profile',
       builder: (context, state) => const CompleteProfileScreen(),
     ),
+    GoRoute(
+      path: '/age-eligibility',
+      builder: (context, state) => const AgeEligibilityScreen(),
+    ),
     if (kDebugMode && kIsWeb)
       GoRoute(
         path: '/garden-preview',
@@ -153,38 +196,61 @@ GoRouter createAppRouter({
       parentNavigatorKey: rootNavigatorKey,
       builder: (context, state) {
         final preselect = state.uri.queryParameters['preselect'];
-        return MoodCheckinScreen(preselectedMood: preselect);
+        return _ChildAwareRoute(
+          childBuilder: (_) =>
+              ChildMoodCheckinScreen(preselectedMood: preselect),
+          standardBuilder: (_) =>
+              MoodCheckinScreen(preselectedMood: preselect),
+        );
       },
     ),
     GoRoute(
       path: '/mood-history',
       parentNavigatorKey: rootNavigatorKey,
-      builder: (context, state) => const MoodHistoryScreen(),
+      builder: (context, state) => _ChildAwareRoute(
+        childBuilder: (_) => const ChildMoodHistoryScreen(),
+        standardBuilder: (_) => const MoodHistoryScreen(),
+      ),
     ),
     GoRoute(
       path: '/wearable-scan',
       parentNavigatorKey: rootNavigatorKey,
-      builder: (context, state) => const WearableScanScreen(),
+      builder: (context, state) => _ChildAwareRoute(
+        childBuilder: (_) => const ChildSensorsScreen(),
+        standardBuilder: (_) => const WearableScanScreen(),
+      ),
     ),
     GoRoute(
       path: '/digital-twin-details',
       parentNavigatorKey: rootNavigatorKey,
-      builder: (context, state) => const DigitalTwinScreen(),
+      builder: (context, state) => _ChildAwareRoute(
+        childBuilder: (_) => const ChildDigitalTwinScreen(),
+        standardBuilder: (_) => const DigitalTwinScreen(),
+      ),
     ),
     GoRoute(
       path: '/edit-profile',
       parentNavigatorKey: rootNavigatorKey,
-      builder: (context, state) => const EditProfileScreen(),
+      builder: (context, state) => _ChildAwareRoute(
+        childBuilder: (_) => const ChildEditProfileScreen(),
+        standardBuilder: (_) => const EditProfileScreen(),
+      ),
     ),
     GoRoute(
       path: '/video-checkin',
       parentNavigatorKey: rootNavigatorKey,
-      builder: (context, state) => const VideoCheckinScreen(),
+      builder: (context, state) => _ChildAwareRoute(
+        childBuilder: (_) => const ChildVideoCheckinScreen(),
+        standardBuilder: (_) => const VideoCheckinScreen(),
+      ),
     ),
     GoRoute(
       path: '/video-history',
       parentNavigatorKey: rootNavigatorKey,
-      builder: (context, state) => const VideoCheckinHistoryScreen(),
+      builder: (context, state) => _ChildAwareRoute(
+        childBuilder: (_) => const ChildVideoHistoryScreen(),
+        standardBuilder: (_) => const VideoCheckinHistoryScreen(),
+      ),
     ),
     GoRoute(
       path: '/video-detail/:id',
@@ -203,6 +269,42 @@ GoRouter createAppRouter({
       path: '/reframes',
       parentNavigatorKey: rootNavigatorKey,
       builder: (context, state) => const ReframesListScreen(),
+    ),
+    // Child Dashboard routes
+    GoRoute(
+      path: '/child/my-parents',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (context, state) => const ChildMyParentsScreen(),
+    ),
+    GoRoute(
+      path: '/child/achievements',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (context, state) => const ChildAchievementsScreen(),
+    ),
+    GoRoute(
+      path: '/child/notifications',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (context, state) => const ChildNotificationsScreen(),
+    ),
+    GoRoute(
+      path: '/child/language',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (context, state) => const ChildLanguageScreen(),
+    ),
+    GoRoute(
+      path: '/child/sensors',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (context, state) => const ChildSensorsScreen(),
+    ),
+    GoRoute(
+      path: '/child/mood-history',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (context, state) => const ChildMoodHistoryScreen(),
+    ),
+    GoRoute(
+      path: '/child/meditation',
+      parentNavigatorKey: rootNavigatorKey,
+      builder: (context, state) => const ChildMeditationScreen(),
     ),
     // Stateful Shell Route for 7 Website Navigation Tabs
     StatefulShellRoute.indexedStack(
@@ -226,7 +328,10 @@ GoRouter createAppRouter({
           routes: [
             GoRoute(
               path: '/mindy-chat',
-              builder: (context, state) => const MindyChatScreen(),
+              builder: (context, state) => _ChildAwareRoute(
+                childBuilder: (_) => const ChildMindyChatScreen(),
+                standardBuilder: (_) => const MindyChatScreen(),
+              ),
             ),
           ],
         ),
@@ -236,7 +341,10 @@ GoRouter createAppRouter({
           routes: [
             GoRoute(
               path: '/garden',
-              builder: (context, state) => const DigitalGardenScreen(),
+              builder: (context, state) => _ChildAwareRoute(
+                childBuilder: (_) => const ChildDigitalGardenScreen(),
+                standardBuilder: (_) => const DigitalGardenScreen(),
+              ),
             ),
           ],
         ),
@@ -246,7 +354,10 @@ GoRouter createAppRouter({
           routes: [
             GoRoute(
               path: '/activities',
-              builder: (context, state) => const ActivitiesHubScreen(),
+              builder: (context, state) => _ChildAwareRoute(
+                childBuilder: (_) => const ChildActivitiesScreen(),
+                standardBuilder: (_) => const ActivitiesHubScreen(),
+              ),
             ),
           ],
         ),
@@ -256,7 +367,10 @@ GoRouter createAppRouter({
           routes: [
             GoRoute(
               path: '/wearable',
-              builder: (context, state) => const WearableScanScreen(),
+              builder: (context, state) => _ChildAwareRoute(
+                childBuilder: (_) => const ChildSensorsScreen(),
+                standardBuilder: (_) => const WearableScanScreen(),
+              ),
             ),
           ],
         ),
@@ -266,7 +380,10 @@ GoRouter createAppRouter({
           routes: [
             GoRoute(
               path: '/insights',
-              builder: (context, state) => const InsightsScreen(),
+              builder: (context, state) => _ChildAwareRoute(
+                childBuilder: (_) => const ChildInsightsScreen(),
+                standardBuilder: (_) => const InsightsScreen(),
+              ),
             ),
           ],
         ),
