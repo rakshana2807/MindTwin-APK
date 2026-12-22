@@ -533,7 +533,7 @@ void main() {
       expect(restored.decorations, isEmpty);
     });
 
-    testWidgets('MoodCheckinScreen removes Intensity Level and retains Stress Level & tags', (tester) async {
+    testWidgets('MoodCheckinScreen removes Intensity Level and starts with 3D emotion prompt', (tester) async {
       await tester.pumpWidget(
         const ProviderScope(
           child: MaterialApp(
@@ -544,9 +544,9 @@ void main() {
       await tester.pump();
 
       expect(find.text('Intensity Level'), findsNothing);
-      expect(find.text('Stress Level'), findsOneWidget);
-      expect(find.text('Emotion Tags (Optional)'), findsOneWidget);
-      expect(find.text('Save Mood Entry'), findsOneWidget);
+      expect(find.text('How are you feeling right now?'), findsOneWidget);
+      expect(find.text('Happy'), findsOneWidget);
+      expect(find.text('Not sure'), findsOneWidget);
     });
 
     testWidgets('ReportSummaryCard fits narrow 300px width without RenderFlex overflow', (tester) async {

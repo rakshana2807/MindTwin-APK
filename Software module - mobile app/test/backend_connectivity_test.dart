@@ -197,5 +197,45 @@ void main() {
       expect(res.reply, isNotEmpty);
       expect(GeminiAiService.mapLanguageCode('Tamil (தமிழ்)'), 'ta');
     });
+
+    test('ApiClient attaches Firebase ID token and preserves UTF-8 Tamil payloads without manual Gemini key', () async {
+      String? capturedAuth;
+      Map<String, dynamic>? capturedBody;
+
+      final mockHttp = MockClient((request) async {
+        capturedAuth = request.headers['Authorization'];
+        capturedBody =
+            jsonDecode(utf8.decode(request.bodyBytes)) as Map<String, dynamic>;
+        return http.Response.bytes(
+          utf8.encode(jsonEncode({
+            'reply': 'வணக்கம்! இன்று உங்கள் மனநிலையைப் பகிரலாம்.',
+            'provider': 'gemini',
+            'crisis_support': false,
+          })),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+
+      final apiClient = ApiClient(
+        client: mockHttp,
+        authTokenProvider: () async => 'firebase-id-token-sample',
+      );
+      final aiService = GeminiAiService(client: mockHttp, apiClient: apiClient);
+
+      expect(ApiClient.hasConfiguredProductionBackend, isFalse);
+
+      final res = await aiService.generateDetailedMindyResponse(
+        userMessage: 'மிண்டி, இன்று எப்படி இருக்கிறாய்?',
+        language: 'Tamil',
+        userName: 'Asha',
+      );
+
+      expect(capturedAuth, 'Bearer firebase-id-token-sample');
+      expect(capturedBody?['language'], 'ta');
+      expect(capturedBody?['language_label'], 'Tamil');
+      expect(res.provider, 'fastapi-gemini');
+      expect(res.reply, 'வணக்கம்! இன்று உங்கள் மனநிலையைப் பகிரலாம்.');
+    });
   });
 }

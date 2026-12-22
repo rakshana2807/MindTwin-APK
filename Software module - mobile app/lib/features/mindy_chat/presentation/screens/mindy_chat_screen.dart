@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,6 +7,7 @@ import '../../../../core/constants/app_constants.dart';
 import '../../../../core/constants/app_strings.dart';
 import '../../../../core/widgets/icy_neumorphic_surface.dart';
 import '../../../../providers/app_providers.dart';
+import '../../../../services/api/api_client.dart';
 import '../../../activities/domain/activity_models.dart';
 import '../../../activities/presentation/widgets/activity_modal_sheet.dart';
 import '../widgets/chat_bubble.dart';
@@ -142,11 +144,15 @@ class _MindyChatScreenState extends ConsumerState<MindyChatScreen> {
         : (isLive
             ? 'Live Mindy AI (${provider == 'gemini-direct' ? 'Direct Gemini' : 'Backend AI'})'
             : (isConnectionError
-                ? 'Connection Error • Check Network or Configure Key'
+                ? 'Connection Error • Check Network or Retry'
                 : (isConfigRequired
-                    ? 'Configuration Required • Tap Configure for Live AI'
+                    ? (!kDebugMode && !ApiClient.hasConfiguredProductionBackend
+                        ? 'Configuration Required • Backend Not Configured'
+                        : 'Configuration Required • Tap Configure for Live AI')
                     : (isOffline
-                        ? 'Offline Companion Mode • Tap Configure for Live AI'
+                        ? (failureCategory == 'backend_unreachable'
+                            ? 'Offline Companion Mode • Backend Unreachable'
+                            : 'Offline Companion Mode • Tap Configure for Live AI')
                         : 'AI Ready (Online + Offline Safety Fallback)'))));
 
     return InkWell(

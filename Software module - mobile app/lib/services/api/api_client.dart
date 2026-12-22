@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -8,12 +10,25 @@ import '../../core/errors/failures.dart';
 
 class ApiClient {
   final http.Client _client;
+  final Future<String?> Function()? _authTokenProvider;
 
-  ApiClient({http.Client? client}) : _client = client ?? http.Client();
+  ApiClient({
+    http.Client? client,
+    Future<String?> Function()? authTokenProvider,
+  })  : _client = client ?? http.Client(),
+        _authTokenProvider = authTokenProvider;
+
+  static bool get hasConfiguredProductionBackend =>
+      AppConstants.productionApiBaseUrl.trim().isNotEmpty;
 
   /// Platform-appropriate default FastAPI host URL.
-  /// Android emulators reach host localhost via 10.0.2.2; web/desktop/adb-reverse use 127.0.0.1.
+  /// Uses MINDTWIN_API_BASE_URL when configured for production; otherwise
+  /// falls back to local emulator/desktop dev endpoints.
   static String get platformDefaultBaseUrl {
+    if (hasConfiguredProductionBackend) {
+      return normalizeBaseUrl(AppConstants.productionApiBaseUrl) ??
+          AppConstants.productionApiBaseUrl.trim();
+    }
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       return AppConstants.defaultApiBaseUrl;
     }
@@ -86,11 +101,12 @@ class ApiClient {
   }
 
   Map<String, dynamic> _decodeJsonObject(http.Response response, Uri uri) {
+    final bodyText = utf8.decode(response.bodyBytes, allowMalformed: true);
     if (response.statusCode >= 200 && response.statusCode < 300) {
-      if (response.body.trim().isEmpty) {
+      if (bodyText.trim().isEmpty) {
         return <String, dynamic>{};
       }
-      final decoded = jsonDecode(response.body);
+      final decoded = jsonDecode(bodyText);
       if (decoded is Map<String, dynamic>) {
         return decoded;
       }
@@ -102,8 +118,26 @@ class ApiClient {
     throw ApiFailure(
       message: 'Server error (${response.statusCode}) at ${uri.path}',
       statusCode: response.statusCode,
-      details: response.body,
+      details: bodyText,
     );
+  }
+
+  Future<String?> _resolveAuthToken() async {
+    if (_authTokenProvider != null) {
+      try {
+        return await _authTokenProvider!();
+      } catch (_) {
+        return null;
+      }
+    }
+    try {
+      if (Firebase.apps.isEmpty) return null;
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) return null;
+      return await user.getIdToken(false).timeout(const Duration(seconds: 3));
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<Map<String, dynamic>> get(
@@ -148,15 +182,21 @@ class ApiClient {
   }) async {
     final baseUrl = await getBaseUrl();
     final uri = _buildUri(baseUrl, endpoint);
+    final token = await _resolveAuthToken();
+    final headers = <String, String>{
+      'Content-Type': 'application/json; charset=utf-8',
+      'Accept': 'application/json',
+      if (token != null && token.trim().isNotEmpty)
+        'Authorization': 'Bearer ${token.trim()}',
+    };
     try {
-      final response = await _client.post(
-        uri,
-        headers: const {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-        body: jsonEncode(body),
-      ).timeout(timeout);
+      final response = await _client
+          .post(
+            uri,
+            headers: headers,
+            body: utf8.encode(jsonEncode(body)),
+          )
+          .timeout(timeout);
 
       return _decodeJsonObject(response, uri);
     } on ApiFailure {

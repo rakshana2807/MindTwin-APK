@@ -1,9 +1,12 @@
 import 'dart:math';
 import '../features/activities/domain/activity_models.dart';
-import '../features/insights/domain/advanced_wellness_analysis.dart';
+import '../features/digital_twin/domain/digital_twin_model.dart';
+import '../features/garden/domain/garden_models.dart';
+import '../features/insights/domain/wellness_recommendation_engine.dart';
 import '../features/insights/domain/wellness_report_model.dart';
 import '../features/mood_tracking/domain/mood_entry_model.dart';
 import '../features/video_checkins/domain/video_checkin_model.dart';
+import '../features/wearable/domain/sensor_data_model.dart';
 import '../services/firebase/firestore_service.dart';
 
 class InsightsRepository {
@@ -17,6 +20,9 @@ class InsightsRepository {
     List<MoodEntry>? preloadedMoods,
     List<VideoCheckinRecord>? preloadedVideos,
     List<ActivityCompletionRecord>? preloadedActivities,
+    List<SensorData>? preloadedSensors,
+    DigitalGardenState? preloadedGarden,
+    DigitalTwinModel? preloadedTwin,
   }) async {
     final now = DateTime.now();
     final cutoff = type == 'Daily'
@@ -24,6 +30,11 @@ class InsightsRepository {
         : type == 'Weekly'
             ? now.subtract(const Duration(days: 7))
             : now.subtract(const Duration(days: 30));
+    final previousCutoff = type == 'Daily'
+        ? cutoff.subtract(const Duration(days: 1))
+        : type == 'Weekly'
+            ? cutoff.subtract(const Duration(days: 7))
+            : cutoff.subtract(const Duration(days: 30));
 
     final allMoods =
         preloadedMoods ?? await FirestoreService.getMoodEntries(userId);
@@ -31,12 +42,16 @@ class InsightsRepository {
         (await FirestoreService.getVideoCheckins(userId))
             .map(VideoCheckinRecord.fromMap)
             .toList();
-    final allSensors = await FirestoreService.getRecentSensorReadings(userId);
-    final allActivitiesRaw =
-        await FirestoreService.getActivityCompletions(userId);
+    final allSensors = preloadedSensors ??
+        await FirestoreService.getRecentSensorReadings(userId);
+    final allActivitiesRaw = preloadedActivities == null
+        ? await FirestoreService.getActivityCompletions(userId)
+        : const <Map<String, dynamic>>[];
     final allActivityModels = preloadedActivities ??
         allActivitiesRaw.map(ActivityCompletionRecord.fromMap).toList();
-    final gardenRaw = await FirestoreService.getGardenState(userId);
+    final gardenRaw = preloadedGarden == null
+        ? await FirestoreService.getGardenState(userId)
+        : null;
 
     final permittedVideoAsMoods = allVideos
         .where((v) =>
@@ -63,22 +78,37 @@ class InsightsRepository {
 
     final periodMoods =
         combinedMoods.where((m) => !m.timestamp.isBefore(cutoff)).toList();
+    final previousPeriodMoods = combinedMoods
+        .where((m) =>
+            !m.timestamp.isBefore(previousCutoff) &&
+            m.timestamp.isBefore(cutoff))
+        .toList();
     final periodSensors =
         allSensors.where((s) => !s.timestamp.isBefore(cutoff)).toList();
     final periodActivities = allActivityModels
         .where((a) => !a.completedAt.isBefore(cutoff))
         .toList();
 
-    final analysis = AdvancedWellnessAnalysis.compute(
-      moodEntries: allMoods,
-      videoCheckins: allVideos,
-      activities: allActivityModels,
+    final gardenXP = preloadedGarden?.lifetimeGardenXP ??
+        (gardenRaw?['lifetimeGardenXP'] as num?)?.toInt() ??
+        0;
+    final gardenPlantsCount = preloadedGarden?.plants.length ??
+        (gardenRaw?['plants'] as List<dynamic>?)?.length ??
+        0;
+
+    final dynamicRecommendations = WellnessRecommendationEngine.generateFormatted(
+      reportType: type,
+      periodMoods: periodMoods,
+      previousPeriodMoods: previousPeriodMoods,
+      periodActivities: periodActivities,
+      allActivities: allActivityModels,
+      periodSensors: periodSensors,
+      gardenXP: gardenXP,
+      gardenPlantsCount: gardenPlantsCount,
+      garden: preloadedGarden,
+      twin: preloadedTwin,
       referenceNow: now,
     );
-
-    final gardenXP = (gardenRaw?['lifetimeGardenXP'] as num?)?.toInt() ?? 0;
-    final gardenPlantsCount =
-        (gardenRaw?['plants'] as List<dynamic>?)?.length ?? 0;
 
     if (periodMoods.isEmpty &&
         periodSensors.isEmpty &&
@@ -100,10 +130,7 @@ class InsightsRepository {
         gardenXP: gardenXP,
         gardenPlantsCount: gardenPlantsCount,
         hasLiveSensors: false,
-        recommendations: const [
-          'Record a mood check-in or complete a guided practice to generate real personal trends.',
-          'Pair your ESP32 wearable or enable Demo Mode in Profile for physiological analytics.',
-        ],
+        recommendations: dynamicRecommendations,
         hrTrendData: const [],
         moodTrendData: const [],
         activityTrendData: const [],
@@ -177,19 +204,6 @@ class InsightsRepository {
       actCountsByDay[idx] += 1000;
     }
 
-    final recs = {
-      ...analysis.personalizedInsights,
-      if (type == 'Weekly') ...analysis.weekly.recommendations,
-      ..._buildRecommendations(
-        dominantMood: dominantMood,
-        avgIntensity: avgIntensity,
-        activityCount: periodActivities.length,
-        gardenXP: gardenXP,
-        gardenPlantsCount: gardenPlantsCount,
-        hasLiveSensors: hrs.isNotEmpty,
-      ),
-    }.take(5).toList();
-
     final report = WellnessReportModel(
       id: 'rep_${type.toLowerCase()}_$userId',
       type: type,
@@ -207,7 +221,7 @@ class InsightsRepository {
       gardenXP: gardenXP,
       gardenPlantsCount: gardenPlantsCount,
       hasLiveSensors: hrs.isNotEmpty,
-      recommendations: recs,
+      recommendations: dynamicRecommendations,
       hrTrendData: hrTrend,
       moodTrendData: moodTrend,
       activityTrendData: actCountsByDay.any((v) => v > 0)
@@ -217,30 +231,5 @@ class InsightsRepository {
 
     await FirestoreService.saveWellnessReport(userId, type, report.toMap());
     return report;
-  }
-
-  List<String> _buildRecommendations({
-    required String dominantMood,
-    required int avgIntensity,
-    required int activityCount,
-    int gardenXP = 0,
-    int gardenPlantsCount = 0,
-    required bool hasLiveSensors,
-  }) {
-    final recs = <String>[];
-    if (dominantMood == 'Stressed' || dominantMood == 'Anxious' || dominantMood == 'Sad') {
-      recs.add('Your recent check-ins show $dominantMood tone — try a Calm Flow or Focus & Meditation session.');
-    } else {
-      recs.add('Dominant $dominantMood state (avg intensity $avgIntensity/10) indicates steady emotional balance.');
-    }
-    if (activityCount > 0) {
-      recs.add('You completed $activityCount mindful practices and nurtured $gardenPlantsCount sanctuary plants ($gardenXP XP) — regular pacing reinforces autonomic recovery.');
-    } else {
-      recs.add('Explore the Activities Hub mini-games to grow your 3D Digital Garden naturally.');
-    }
-    if (!hasLiveSensors) {
-      recs.add('Connect your ESP32 band or stream demo sensors under Health to include real PPG & EDA trends.');
-    }
-    return recs;
   }
 }

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/constants/app_constants.dart';
+import '../../core/errors/failures.dart';
 import '../../features/mindy_chat/domain/chat_message_model.dart';
 import '../api/api_client.dart';
 import 'mindy_ai_rules.dart';
@@ -223,8 +224,11 @@ class GeminiAiService {
     }
 
     // 4. Empathetic multilingual intelligent offline fallback engine (no API key / backend)
+    final failureCategory = ApiClient.hasConfiguredProductionBackend
+        ? 'backend_unreachable'
+        : 'missing_key';
     debugPrint(
-      '[MindyAI] apiKeyConfigured=false failureCategory=missing_key fallback=offline-fallback',
+      '[MindyAI] apiKeyConfigured=false failureCategory=$failureCategory fallback=offline-fallback',
     );
     await Future.delayed(const Duration(milliseconds: 650));
     final suggestedId = recentVitals?['suggestedActivityId']?.toString() ??
@@ -242,7 +246,7 @@ class GeminiAiService {
       suggestedActivityId: suggestedId,
       suggestedActivityTitle: suggestedTitle,
       provider: 'offline-fallback',
-      failureCategory: 'missing_key',
+      failureCategory: failureCategory,
     );
   }
 
@@ -538,6 +542,7 @@ ${recentVitals != null && recentVitals.isNotEmpty ? 'User Wellness & Check-in Co
             : 'Friend',
         'age_mode': 'adult',
         'language': mapLanguageCode(language),
+        'language_label': language,
       };
 
       if (recentVitals != null && recentVitals.isNotEmpty) {
@@ -603,6 +608,27 @@ ${recentVitals != null && recentVitals.isNotEmpty ? 'User Wellness & Check-in Co
         isCrisisAlert: res['crisis_support'] == true,
         provider: 'fastapi-${res['provider']?.toString() ?? 'companion'}',
       );
+    } on ApiFailure catch (e) {
+      if (ApiClient.hasConfiguredProductionBackend &&
+          (e.statusCode == 401 ||
+              e.statusCode == 403 ||
+              e.statusCode == 429 ||
+              (e.statusCode != null && e.statusCode! >= 500))) {
+        final category = switch (e.statusCode) {
+          401 || 403 => 'auth',
+          429 => 'quota',
+          _ => 'server_error',
+        };
+        debugPrint(
+          '[MindyAI] backendHttpStatus=${e.statusCode} failureCategory=$category',
+        );
+        return MindyAiResponse(
+          reply: _connectionErrorReply(language, category),
+          provider: 'connection-error',
+          failureCategory: category,
+        );
+      }
+      return null;
     } catch (_) {
       return null;
     }

@@ -1750,13 +1750,16 @@ final FutureProvider<WellnessReportModel> insightsReportProvider =
   final videos = ref.watch(videoCheckinsProvider);
   final activities =
       ref.watch(activityHistoryProvider).valueOrNull ?? const [];
-  ref.watch(gardenStateProvider);
+  final garden = ref.watch(gardenStateProvider).valueOrNull;
+  final twin = ref.watch(digitalTwinProvider).valueOrNull;
   return repo.getReportForUser(
     user?.id ?? 'default_user',
     type,
     preloadedMoods: moods,
     preloadedVideos: videos,
     preloadedActivities: activities,
+    preloadedGarden: garden,
+    preloadedTwin: twin,
   );
 });
 

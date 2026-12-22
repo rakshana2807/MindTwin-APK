@@ -7,7 +7,9 @@ class AppConstants {
       'beb5483e-36e1-4688-b7f5-ea07361b26a8';
   static const String defaultDeviceNamePrefix = 'MindTwin';
 
-  // FastAPI Backend Base URL & Routes (matching backend/main.py)
+  // FastAPI Backend Base URL & Routes (matching AI model module/backend/main.py)
+  static const String productionApiBaseUrl =
+      String.fromEnvironment('MINDTWIN_API_BASE_URL');
   static const String defaultApiBaseUrl = 'http://10.0.2.2:8000'; // Android emulator host loopback
   static const String defaultWebOrDesktopApiBaseUrl = 'http://127.0.0.1:8000';
   static const String endpointRoot = '/';

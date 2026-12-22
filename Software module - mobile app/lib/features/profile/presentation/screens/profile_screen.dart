@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -183,13 +184,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     await showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Gemini API Key'),
+        title: const Text('Developer Gemini API Key'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Optional: Enter your Google AI Studio Gemini API Key. If left empty, Mindy operates in offline intelligent demo mode.',
+              'Developer override only: Enter a personal Google AI Studio Gemini API Key for local testing when no authenticated backend is active.',
               style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
             ),
             const SizedBox(height: 12),
@@ -1029,7 +1030,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             subtitle: Text(
                               _apiBaseUrl != null
                                   ? 'Endpoint: $_apiBaseUrl'
-                                  : 'Configure team API endpoint (REST)',
+                                  : (ApiClient.hasConfiguredProductionBackend
+                                      ? 'Production backend configured'
+                                      : 'Not configured (using offline companion fallback)'),
                               style: TextStyle(
                                 fontSize: 12,
                                 color: p.textSecondary,
@@ -1042,35 +1045,41 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             ),
                             onTap: _showApiConfigDialog,
                           ),
-                          Divider(height: 1, indent: 16, endIndent: 16, color: p.divider),
-                          ListTile(
-                            leading: const IcyNeumorphicIconOrb(
-                              icon: Icons.psychology_outlined,
-                              size: 38,
-                              iconSize: 19,
-                            ),
-                            title: Text(
-                              'Gemini AI API Key (Mindy)',
-                              style: TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w700,
-                                color: p.textPrimary,
+                          if (kDebugMode) ...[
+                            Divider(
+                                height: 1,
+                                indent: 16,
+                                endIndent: 16,
+                                color: p.divider),
+                            ListTile(
+                              leading: const IcyNeumorphicIconOrb(
+                                icon: Icons.psychology_outlined,
+                                size: 38,
+                                iconSize: 19,
                               ),
-                            ),
-                            subtitle: Text(
-                              'Configure external Gemini LLM key',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: p.textSecondary,
+                              title: Text(
+                                'Developer Gemini Key (Debug)',
+                                style: TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.textPrimary,
+                                ),
                               ),
+                              subtitle: Text(
+                                'Local debug override when backend is offline',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: p.textSecondary,
+                                ),
+                              ),
+                              trailing: Icon(
+                                Icons.arrow_forward_ios_rounded,
+                                size: 15,
+                                color: p.textMuted,
+                              ),
+                              onTap: _showGeminiConfigDialog,
                             ),
-                            trailing: Icon(
-                              Icons.arrow_forward_ios_rounded,
-                              size: 15,
-                              color: p.textMuted,
-                            ),
-                            onTap: _showGeminiConfigDialog,
-                          ),
+                          ],
                         ],
                       ),
                     ),

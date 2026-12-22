@@ -106,7 +106,7 @@ class InsightsScreen extends ConsumerWidget {
               }
             },
             icon: const Icon(Icons.download_rounded, size: 16),
-            label: const Text('Save PDF'),
+            label: const Text('Save Report'),
           ),
         ],
       ),
@@ -230,7 +230,7 @@ class InsightsScreen extends ConsumerWidget {
                           ReportSummaryCard(report: report),
                           const SizedBox(height: 16),
                           const MoodAnalyticsSection(),
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 20),
                           AdvancedAnalysisSection(timeframe: selectedType),
                           const SizedBox(height: 16),
                           // Heart Rate Trend Card
