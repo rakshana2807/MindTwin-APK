@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "author": "Exported from Mokxi",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "wokwi-esp32-devkit-v1",
+      "id": "esp321",
+      "top": 67.2,
+      "left": 672,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-mpu6050",
+      "id": "mpu60501",
+      "top": 192,
+      "left": 825.6,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r1",
+      "top": 105.6,
+      "left": 604.8,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-vcc",
+      "id": "vcc3",
+      "top": 96,
+      "left": 1017.6,
+      "attrs": {}
+    }
+  ],
+  "connections": [
+    [
+      "esp321:3V3",
+      "mpu60501:VCC",
+      "red",
+      []
+    ],
+    [
+      "esp321:D21",
+      "mpu60501:SDA",
+      "green",
+      []
+    ],
+    [
+      "esp321:D22",
+      "mpu60501:SCL",
+      "green",
+      []
+    ],
+    [
+      "esp321:D25",
+      "r1:2",
+      "green",
+      []
+    ],
+    [
+      "esp321:GND",
+      "mpu60501:GND",
+      "black",
+      []
+    ]
+  ],
+  "dependencies": {}
+}
